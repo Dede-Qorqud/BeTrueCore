@@ -215,7 +215,7 @@ path_elements[LEVELS], path_indices[LEVELS] (Merkle path)
 
 Inputs (public):
 
-merkle_root (current root of the registered-participant tree)
+merkle_root (the composition root the session opened with — not the tree's current root)
 external_nullifier (session id, supplied by Poll.sol)
 
 Output (public):
@@ -239,9 +239,11 @@ Public signal order, as circom lays it out and snarkjs keeps it — outputs
 first, then public inputs in the order they are declared. Read off the source
 of `circuits/NINIdentityProof.circom`, which declares one output, `nullifier`,
 and two public inputs, `merkle_root` then `external_nullifier`: [0] nullifier,
-[1] merkle_root, [2] external_nullifier. The circuits have not been compiled
-yet, so this order rests on the language rule and the source, not on a symbol
-file; confirm it against the generated `.sym` before a verifier is wired to it.
+[1] merkle_root, [2] external_nullifier. This no longer rests on the language
+rule and the source alone: the circuits were compiled on 24 November 2026, and
+the order was checked against `build20/NINIdentityProof.sym` before
+`contracts/Verifier.sol` was wired to the registry. Re-check it against the
+`.sym` of any rebuild.
 Any contract or script that passes them in another order verifies a different
 statement and rejects every honest proof.
 
@@ -307,7 +309,7 @@ Result: Coordinator can DENY SERVICE (withhold result)
 Attack converts: integrity attack → availability attack
 ```
 
-**Who holds the role.** The threshold scheme above bounds what a captured coordinator can do. It says nothing about who the coordinator is, and that question is answered separately. The coordinator is a role held by an address, as are the address that writes the Merkle root and the address registered as the Harmony Agent in the matrix contract.
+**Who holds the role.** The threshold scheme above bounds what a captured coordinator can do. It says nothing about who the coordinator is, and that question is answered separately. The coordinator is a role held by an address, as is the address registered as the Harmony Agent in the matrix contract. A third stood beside them until 28 November 2026, the address that wrote the Merkle root; it is gone because the chain now computes the root itself from the core's own queue of registrations, and the deployment checklist below already says there is no step for writing a root and no function to call.
 
 Transfer runs in two steps and never in one: the current holder nominates, the nominee accepts, and nothing has moved until acceptance. Both steps emit events, so a change of hands is archived rather than silent.
 
