@@ -93,6 +93,11 @@ contract AssertionsTest is Test, RegistrationFixtures {
         matrix.setHarmonyAgent(address(harmony));
         engine.setCoordinator(address(core));
 
+        // Finalization recomputes the verdict through HarmonyAgent, and
+        // computeFinalVerdict is onlyCoordinator there, so the core has to hold
+        // that role — the same wire the engine already needs.
+        harmony.setCoordinator(address(core));
+
         _populateCells();
 
         vm.stopPrank();
@@ -446,7 +451,7 @@ contract AssertionsTest is Test, RegistrationFixtures {
 
         vm.prank(coordinator);
         vm.expectRevert("Rows do not account for the roster");
-        core.finalizeSession(session_id, r);
+        _finalize(session_id, r);
     }
 
     /// The three rows must account for the roster by weight as well.
@@ -460,7 +465,7 @@ contract AssertionsTest is Test, RegistrationFixtures {
 
         vm.prank(coordinator);
         vm.expectRevert("Weights do not account for the roster");
-        core.finalizeSession(session_id, r);
+        _finalize(session_id, r);
     }
 
     /// Silence is a row of its own, and a result consisting only of silence is
@@ -473,7 +478,7 @@ contract AssertionsTest is Test, RegistrationFixtures {
             _result(session_id, 0, 0, 0, 0, 1, roster_weight);
 
         vm.prank(coordinator);
-        core.finalizeSession(session_id, r);
+        _finalize(session_id, r);
 
         IBeTrueCore.SessionResult memory stored = core.getSessionResult(session_id);
         assertEq(stored.count_silent, 1, "silence is recorded as silence");
@@ -486,7 +491,7 @@ contract AssertionsTest is Test, RegistrationFixtures {
         vm.warp(block.timestamp + DURATION + 1);
 
         vm.prank(coordinator);
-        core.finalizeSession(session_id, _result(session_id, 0, 0, 0, 0, 1, roster_weight));
+        _finalize(session_id, _result(session_id, 0, 0, 0, 0, 1, roster_weight));
 
         bytes32[] memory commitments = new bytes32[](0);
         int256[]  memory deltas      = new int256[](0);
@@ -506,7 +511,7 @@ contract AssertionsTest is Test, RegistrationFixtures {
 
         vm.prank(coordinator);
         vm.expectRevert("Time lock not reached");
-        core.finalizeSession(session_id, _result(session_id, 0, 0, 0, 0, 1, roster_weight));
+        _finalize(session_id, _result(session_id, 0, 0, 0, 0, 1, roster_weight));
     }
 
     /// A result is immutable once fixed: a finalized session cannot be
@@ -518,9 +523,9 @@ contract AssertionsTest is Test, RegistrationFixtures {
         IBeTrueCore.SessionResult memory r = _result(session_id, 0, 0, 0, 0, 1, roster_weight);
 
         vm.startPrank(coordinator);
-        core.finalizeSession(session_id, r);
+        _finalize(session_id, r);
         vm.expectRevert("Already finalized");
-        core.finalizeSession(session_id, r);
+        _finalize(session_id, r);
         vm.stopPrank();
     }
 
@@ -561,7 +566,52 @@ contract AssertionsTest is Test, RegistrationFixtures {
         assertGe(mean, 70, "the weighted mean alone would read GREEN");
         assertEq(uint256(verdict), uint256(EthicalMatrix.Verdict.RED),
             "a breached CRITICAL cell forces RED");
-     }
+    }
+
+    /// The verdict a session carries is the one the map gives from the cells
+    /// the agent reported, and not the conclusion the agent submitted beside
+    /// them. The cells are the ones the test above uses: the weighted mean
+    /// reads GREEN and a breached CRITICAL cell forces RED, so an agent that
+    /// averaged and stopped there reaches GREEN without acting in bad faith,
+    /// and a steered one reaches it on purpose. The chain cannot tell those
+    /// apart and does not need to: it applies the map's rule to the cells it
+    /// was given.
+    function test_a_session_keeps_the_verdict_the_map_gives() public {
+        (uint256 session_id, uint256 roster_weight) = _openWithOneParticipant();
+        vm.warp(block.timestamp + DURATION + 1);
+
+        uint8[] memory a = new uint8[](4);
+        uint8[] memory t = new uint8[](4);
+        uint8[] memory s = new uint8[](4);
+
+        a[0] = 1; t[0] = 1;  s[0] = 10;   // CRITICAL, in the RED band
+        a[1] = 2; t[1] = 2;  s[1] = 100;  // HIGH, clean
+        a[2] = 3; t[2] = 10; s[2] = 100;  // HIGH, clean
+        a[3] = 4; t[3] = 20; s[3] = 100;  // HIGH, clean
+
+        (EthicalMatrix.Verdict mapped, , ) = harmony.previewVerdict(a, t, s);
+
+        IBeTrueCore.AgentReport memory claims_green = IBeTrueCore.AgentReport({
+            asilomar_ids:  a,
+            tdsh_ids:      t,
+            ematch_scores: s,
+            agent_verdict: IBeTrueCore.Verdict.GREEN
+        });
+
+        vm.prank(coordinator);
+        core.finalizeSession(
+            session_id,
+            _result(session_id, 1, roster_weight, 0, 0, 0, 0),
+            claims_green,
+            _noReport()
+        );
+
+        assertEq(
+            uint256(core.getSession(session_id).verdict_option_a),
+            uint256(mapped),
+            "the session keeps what the map gives, not what was submitted"
+        );
+    }
   
     /// Where nothing could be measured the answer is UNDETERMINED, never GREEN.
     /// GREEN would publish "no violations found" where the truth is "nothing
@@ -630,7 +680,7 @@ contract AssertionsTest is Test, RegistrationFixtures {
         vm.warp(block.timestamp + DURATION + 1);
 
         vm.prank(coordinator);
-        core.finalizeSession(session_id, _result(session_id, 0, 0, 0, 0, 1, roster_weight));
+        _finalize(session_id, _result(session_id, 0, 0, 0, 0, 1, roster_weight));
 
         bytes32[] memory commitments = new bytes32[](1);
         int256[]  memory deltas      = new int256[](1);
@@ -666,7 +716,7 @@ contract AssertionsTest is Test, RegistrationFixtures {
         vm.warp(block.timestamp + DURATION + 1);
 
         vm.prank(coordinator);
-        core.finalizeSession(session_id, _result(session_id, 0, 0, 0, 0, 1, roster_weight));
+        _finalize(session_id, _result(session_id, 0, 0, 0, 0, 1, roster_weight));
 
         bytes32[] memory commitments = new bytes32[](1);
         int256[]  memory deltas      = new int256[](1);
@@ -712,10 +762,28 @@ contract AssertionsTest is Test, RegistrationFixtures {
             total_weight_b:      weight_b,
             count_silent:        count_silent,
             total_weight_silent: weight_silent,
-            zk_proof_hash:       keccak256("proof"),
-            verdict_option_a:    IBeTrueCore.Verdict.UNDETERMINED,
-            verdict_option_b:    IBeTrueCore.Verdict.UNDETERMINED
+            zk_proof_hash:       keccak256("proof")
         });
+    }
+
+    /// @dev An empty report: no cells read on that side, so the map has nothing
+    ///      to measure and the verdict comes back UNDETERMINED. Used by every
+    ///      test that is about the rows, the lock or the roles rather than
+    ///      about the verdict.
+    function _noReport() internal pure returns (IBeTrueCore.AgentReport memory) {
+        return IBeTrueCore.AgentReport({
+            asilomar_ids:  new uint8[](0),
+            tdsh_ids:      new uint8[](0),
+            ematch_scores: new uint8[](0),
+            agent_verdict: IBeTrueCore.Verdict.UNDETERMINED
+        });
+    }
+
+    /// @dev Finalize with nothing reported on either side.
+    function _finalize(uint256 session_id, IBeTrueCore.SessionResult memory r)
+        internal
+    {
+        _finalize(session_id, _result(session_id, 0, 0, 0, 0, 1, roster_weight));
     }
 
     /// @dev Whether a 32-byte value appears anywhere in an event's data field,
@@ -767,8 +835,12 @@ contract AssertionsTest is Test, RegistrationFixtures {
     //    What stays out of reach of all three is the same proof disclosing no
     //    count of leaves, and that is the half of set equality still recorded
     //    as not established.
-    //  - The chain's recomputation binds the verdict. Not kept: no contract
-    //    calls computeFinalVerdict, and finalizeSession compares the submitted
-    //    verdicts with nothing. A test asserting it would fail, and correctly.
+    //  - The chain's recomputation binds the verdict. Kept since 29 November
+    //    2026, and asserted: finalizeSession hands the reported cells to
+    //    computeFinalVerdict and stores what comes back, so a submitted
+    //    conclusion that disagrees with the map changes nothing. What is not
+    //    kept, and cannot be asserted here, is that the cells themselves are
+    //    the right ones — an agent can steer a result by naming different
+    //    cells, and the chain applies the rule to what it was given.
     // ══════════════════════════════════════════════════════════════════════
 }
