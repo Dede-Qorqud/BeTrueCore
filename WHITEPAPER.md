@@ -384,7 +384,7 @@ BeTrueCore is at TRL 2 → TRL 3. Architecture, mathematical model, and specific
 
 1. Anti-collusion smart contract deployment (testnet)
 2. ZK identity circuit (Circom) — state ID commitment + nullifier
-3. On-chain verifier for the registration proof — without it registration accepts any value and the circuit of point 2 guards nothing
+3. On-chain verifier for the registration proof — `contracts/RegistrationVerifier.sol`, generated 25 November 2026; `register` checks the proof against the commitment being registered, and what remains is deployment
 4. VWU calculation contract integration
 
 Without these four components the system does not function. Celestia and Lit Protocol — Phase 2.
