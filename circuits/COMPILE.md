@@ -105,10 +105,11 @@ component main {public [merkle_root, external_nullifier]} = NINIdentityProof(7);
 > **The depth is part of the definition of the root.** The same set of
 > participants hashed at another depth yields another root, every precomputed
 > path stops matching, and every proof already issued becomes invalid. So the
-> depth never changes here alone: it changes in three places at once — this
-> circuit, the off-chain tree builder, and the root written into the registry —
-> and only while registration is stopped, because the registry holds a single
-> root and accepts no earlier ones. The test script below carries the same
+> depth never changes here alone: since 28 November 2026 it changes in two
+> places and not three — this circuit and `contracts/CompositionTree.sol`,
+> which computes the root on chain. There is no third: no address writes a
+> root. And it is a redeployment and not an edit, because `LEVELS` is a
+> constant of that contract. The test script below carries the same
 > number; change it there too.
 
 **LEVELS is not the seven-step cycle and not the message limit.** Three numbers
@@ -271,14 +272,15 @@ snarkjs zkey export verificationkey \
 > an extra entry from being worth making is the rule by which weight arises,
 > not a count. What it still does not do, and no
 > version of it could: tell two commitments made by one person from two made by
-> two people. So the first two doors stand open and reachable by one party
-> each, the third now costs a proof, and the roster is not closed by any of
-> this.
+> two people. So one door stands open and reachable by one party — the
+> ceremony — the second is closed, the third now costs a proof, and the roster
+> is still not closed by any of this.
 >
 > What the roster actually rests on is therefore organisational and lies
 > outside cryptography: the client that is supposed to check the number at the
-> e-government gateway, and whoever computes the tree root. Name it as
-> organisational wherever Sybil-resistance is claimed for L0. The
+> e-government gateway, and that alone since 28 November 2026, when the chain
+> began computing the tree root itself. Name it as organisational wherever
+> Sybil-resistance is claimed for L0. The
 > cryptographic piece that is missing is named precisely: a
 > third-party-verifiable proof that a root transition inserted exactly the
 > announced commitments and nothing else, disclosing no counts — the
@@ -335,9 +337,12 @@ snarkjs zkey export solidityverifier \
 verifier it exports `Groth16Verifier`, and `contracts/Verifier.sol` from Step 4
 already holds that name; two contracts under one name in one project collide.
 Open `contracts/RegistrationVerifier.sol` and change its single declaration
-line to `contract RegistrationVerifier {`. That rename is the only edit this
-file takes, and a regeneration brings the generated name back — rename it
-again, and leave everything else exactly as generated. Do not rename the
+line to `contract RegistrationVerifier {`. That rename is the only edit to the
+generated code, and a regeneration brings the generated name back — rename it
+again, and leave the code below exactly as generated. The file also carries a
+hand-written header above the contract: a regeneration removes it along with
+everything else, so put it back, or the ceremony behind the key goes
+unrecorded in the very file that holds the key. Do not rename the
 committed `contracts/Verifier.sol`: no name here carries cryptographic weight,
 and that file is already tested and referenced by name.
 
@@ -349,9 +354,11 @@ circuit needs 14, so `pot15_final.ptau` covers both with room to spare.
 reads: a single Phase 2 contributor can forge a proof for a commitment whose
 preimages nobody knows, which is an entry in the roster behind which there is
 no one. Acceptable only while the deployment is a test with no real community
-behind it; before the first session with real participants, run Phase 2 in
-public with several independent contributors and deploy the verifier built from
-that run.
+behind it; before the first session with real participants, run Phase 2 again
+with its entry open to anyone and its transcript published — Groth16 needs one
+honest contributor and not a quorum, so what matters is not how many
+contributed but that nobody could have been kept out — and deploy the verifier
+built from that run.
 
 **Where the address goes.** `contracts/RegistrationVerifier.sol` implements
 `IRegistrationVerifier`, declared in `src/BeTrueCoreCore.sol`. The address is a
@@ -528,9 +535,9 @@ cast send "$CORE_ADDRESS" "commitRegistrationsToTree(uint256)" 0 \
 | `nin_preimage` | private — citizen only | device only, never transmitted |
 | `registration_salt` | private — citizen only | wallet / local storage |
 | `identity_secret` | private — citizen only | wallet / local storage |
-| `identity_commitment` | public | leaf of two trees: the composition tree, built on-chain by `contracts/CompositionTree.sol` from the core's queue, and the off-chain tree whose root the registry holds. Public because it arrives as an argument of `register`, so it is seen in the mempool and kept in the chain's history; the same value for one person in every community, which is what the per-community tag of preprint [14] §5.5 exists to replace |
+| `identity_commitment` | public | a leaf of the composition tree, built on-chain by `contracts/CompositionTree.sol` from the core's queue. Public because it arrives as an argument of `register`, so it is seen in the mempool and kept in the chain's history; the same value for one person in every community, which is what the per-community tag of preprint [14] §5.5 exists to replace |
 | `nullifier` | public | `nullifiers[sessionId]` in registry |
-| `merkle_root` | public | `NINNullifierRegistry.merkleRoot` |
+| `merkle_root` | public | stored nowhere: the registry asks the session for the root it opened with — `BeTrueCoreCore.sessionRoot` |
 
 **What the three private signals amount to (audit lens B6).** The first three
 rows are not merely confidential: together they are the participant's entry
@@ -566,8 +573,10 @@ provided each participant chooses once and with their own key. See
     ↓ Poseidon(NIN, salt)
   nin_key
     ↓ Poseidon(nin_key, secret)
-  identity_commitment ──────────────────→ [MERKLE TREE — BUILT OFF-CHAIN]
-                                           only its root is written on-chain
+  identity_commitment ──────────────────→ [COMPOSITION TREE — ON CHAIN]
+                                           built by CompositionTree.sol from
+                                           the core's own queue; its root is
+                                           computed there, never submitted
                                                    ↓
 [DEVICE, per SESSION]                      merkle_root (public)
   NINIdentityProof circuit computes:
