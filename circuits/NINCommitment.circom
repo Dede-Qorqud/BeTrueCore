@@ -45,9 +45,13 @@ include "circomlib/circuits/poseidon.circom";
  *   as a public input. Until that is built, the guarantee must not be stated
  *   as proven anywhere in the project.
  *
- *   In the current construction this proof has no verifier: the tree root is
- *   set by a single address in contracts/NINNullifierRegistry.sol and leaves
- *   are computed off-chain.
+ *   This proof has had a verifier since 25 November 2026:
+ *   contracts/RegistrationVerifier.sol, generated from this circuit, and
+ *   register() in src/BeTrueCoreCore.sol checks the proof against the
+ *   commitment being registered before the registry is touched. The leaf then
+ *   waits in a queue the chain itself empties into the composition tree. What
+ *   the paragraph above says is untouched by either: a verified proof is
+ *   knowledge of three preimages, not a check at the gateway.
  *
  *   COST OF AN EXTRA LEAF (lens B7, 17.10.2026): zero inside this circuit.
  *   All three inputs are free private values, so a second, tenth or thousandth
@@ -56,11 +60,13 @@ include "circomlib/circuits/poseidon.circom";
  *   test stands between an operator and an extra leaf. This is not a new
  *   effect of AI agents: there is no test here for an agent to pass, so
  *   automation changes nothing about the cost. What limits the number of
- *   leaves lies entirely outside this circuit, in two places: the client,
- *   which is expected to run the gateway check before computing a commitment,
- *   and whoever writes the Merkle root on-chain. Both are organisational
- *   guarantees, not cryptographic ones, and both must be named as such
- *   wherever Sybil resistance is claimed for L0.
+ *   leaves lies entirely outside this circuit, and since 28 November 2026 in
+ *   one place rather than two: the client, which is expected to run the
+ *   gateway check before computing a commitment. The second place was
+ *   whoever wrote the Merkle root on-chain, and nobody does — the chain
+ *   computes it. What is left is an organisational guarantee, not a
+ *   cryptographic one, and it must be named as such wherever Sybil
+ *   resistance is claimed for L0.
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * CLIENT-SIDE PRE-COMPUTATION (before the circuit runs):
@@ -134,7 +140,9 @@ include "circomlib/circuits/poseidon.circom";
  *
  * PUBLIC OUTPUT:
  *
- *   identity_commitment — stored as a Merkle leaf in NINNullifierRegistry.sol
+ *   identity_commitment — a leaf of the composition tree, which
+ *                         contracts/CompositionTree.sol builds on chain from
+ *                         the core's own queue of registrations
  *
  * ═════════════════════════════════════════════════════════════════════════════
  */
