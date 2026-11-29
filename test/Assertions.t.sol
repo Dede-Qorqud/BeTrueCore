@@ -754,15 +754,19 @@ contract AssertionsTest is Test, RegistrationFixtures {
     //    observable consequence — a bounded batch takes the front of the queue
     //    and never a later entry.
     //  - The set of participants is the set fixed for the session. Not kept
-    //    anywhere: the count is checked, the membership is not. A session now
-    //    snapshots a root as well, and the tests above check that it keeps the
-    //    one it took and that the tree is filled from the core's own record of
-    //    registrations — but no function in this package verifies a membership
-    //    proof against that root, so what the snapshot makes possible is a
-    //    check by a third party, not a check by the chain. The root the voting
-    //    circuit actually verifies against is a different one, written by hand
-    //    into NINNullifierRegistry and compared with this tree by nothing. That
-    //    is the set-equality primitive recorded as not established.
+    //    here: the count is checked, the membership is not, and this suite
+    //    runs against a stand-in tree. A session snapshots a root as well,
+    //    and the tests above check that it keeps the one it took and that the
+    //    tree is filled from the core's own record of registrations. Since
+    //    28 November 2026 that snapshot is the very root a membership proof
+    //    is verified against: the registry holds no root of its own and asks
+    //    the session for it, so there is no second root left to compare with
+    //    this one. That a real proof verifies against it is asserted in
+    //    test/VerifierRegistry.t.sol, and that the root is the Merkle root of
+    //    what went in, in test/CompositionTree.t.sol — neither of them here.
+    //    What stays out of reach of all three is the same proof disclosing no
+    //    count of leaves, and that is the half of set equality still recorded
+    //    as not established.
     //  - The chain's recomputation binds the verdict. Not kept: no contract
     //    calls computeFinalVerdict, and finalizeSession compares the submitted
     //    verdicts with nothing. A test asserting it would fail, and correctly.
