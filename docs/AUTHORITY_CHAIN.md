@@ -316,7 +316,7 @@ whether the process was clean.
 **What exists today (Phase 1):**
 
 - ZK identity circuit: `circuits/NINCommitment.circom` + `circuits/NINIdentityProof.circom` — v0.1, plus `circuits/lib/BinaryMerkleTree.circom`
-- On-chain ZK registry: `contracts/NINNullifierRegistry.sol` — Merkle root and nullifier registry; written, with no verifier deployed against it yet
+- On-chain ZK registry: `contracts/NINNullifierRegistry.sol` — nullifier registry; it holds no root of its own and asks the session for the one it opened with. The Groth16 verifier it calls is `contracts/Verifier.sol`, generated 25.11.2026 and fixed in the constructor with no setter; nothing in this repository is deployed to a network
 - Core interface and implementation: `src/IBeTrueCore.sol` + `src/BeTrueCoreCore.sol` — sessions, the roster fixed at open, the Panorama rows and the credits
 - Anti-collusion contract: `src/IBeTrueCoreAntiCollusion.sol` + `src/Poll.sol` — v0.1
 - VWU engine: `src/VWUEngine.sol` — v0.8
@@ -409,13 +409,15 @@ consent is a legal basis for processing, not a release from it. The claim made
 here is a different one — the architecture is minimal by construction. The NIN
 never leaves the device; the commitment is what travels.
 
-**One point remains open.** The nullifier registry accepts a proof against the
-current Merkle root only, and the chronology of root updates is published
-exactly. In a small community that chronology narrows the circle
-probabilistically — not to a single person, since any leaf in the tree can
-produce a valid proof. A window of accepted roots is the structural answer to
-this; it is recorded as an open item in the repository audit and is not closed
-by an edit to this document.
+**One point remains open.** A session verifies every membership proof against
+the root it opened with, and the chronology of root transitions is published
+exactly: every batch with its leaves, every session with its root. In a small
+community that chronology narrows the circle probabilistically — not to a
+single person, since any leaf in the tree can produce a valid proof. The
+snapshot a session takes is a window of one root rather than none, which is
+what lets the tree go on growing while a session runs; a wider window is the
+structural answer to what is left, and it is recorded as an open item in the
+repository audit and is not closed by an edit to this document.
 
 **Sources for this section.** Article 29 Working Party, *Opinion 05/2014 on
 Anonymisation Techniques* — the operative position. European Data Protection
@@ -583,7 +585,7 @@ see an individual choice; what they hold is the measures.
 
 | Role | Where | What it decides |
 |---|---|---|
-| Registrar of the set | `contracts/NINNullifierRegistry.sol` | Which commitments are in the tree at all, and which contract may spend a nullifier |
+| Registrar of the nullifier | `contracts/NINNullifierRegistry.sol` | Which contract may spend a nullifier, and nothing beyond that since 28 November 2026: which commitments are in the tree follows from the core's own queue and is computed by `contracts/CompositionTree.sol`, where no address decides anything |
 | Registrar of the measure | `src/VWUEngine.sol` | Which contract may credit a participation, and therefore what a participation is worth |
 | Registrar of the judgment | `src/EthicalMatrix.sol`, `src/HarmonyAgent.sol` | The 736 cells a verdict is computed against, and which contract may write the audit trail or compute a binding verdict |
 | Coordinator | `src/Poll.sol`, `src/BeTrueCoreCore.sol` | When a session opens and closes, and which roster and which credits are submitted for it |
@@ -598,11 +600,14 @@ hidden: a lost key cannot be recovered by anyone, and the only remedy is
 redeployment.
 
 **What the archive records.** Both steps emit an event naming both addresses,
-so a handover is never silent. Five of the six carry the counter of the file
-they live in — polls, sessions, root updates, applied sessions, loadings of the
-map — so a reader can place a handover in the run of events rather than only in
-time. The sixth, in `src/HarmonyAgent.sol`, carries no counter: that contract
-keeps none of its own, and every verdict it writes is already keyed by session.
+so a handover is never silent. Four of the six carry the counter of the file
+they live in — polls, sessions, applied sessions, loadings of the map — so a
+reader can place a handover in the run of events rather than only in time. Two
+do not. In `contracts/NINNullifierRegistry.sol` the counter was of root
+updates, and it went on 28 November 2026 together with the root itself; the
+block number orders those events as well as a counter did. And in
+`src/HarmonyAgent.sol` that contract keeps none of its own, and every verdict
+it writes is already keyed by session.
 A handover there is placed between two sessions by the block it sits in, which
 is coarser and is stated here rather than left to be discovered.
 
