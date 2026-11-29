@@ -89,21 +89,20 @@ Anti-Collusion Coordinator (Lit Protocol MPC quorum)
 3. Generate ZK correctness proof (Groth16)
 4. Publish result + proof on-chain
         ↓
-BeTrueCoreCore.finalizeSession(session_id, result)
-   the two verdicts carried in `result` become the session's verdicts,
-   compared with nothing — see the note below this diagram
-        ↓
 Harmony Agent (one of the nine L5 agents) determines off-chain which
 cells of the 736-point map the outcome touches, applies the map to each
-side of the dilemma separately, and submits the cells, their scores, the
-counts of the result and its own conclusion — one conclusion per side,
-none for silence
+side of the dilemma separately, and reports the cells, their scores and
+its own conclusion — one conclusion per side, none for silence
         ↓
-HarmonyAgent.computeFinalVerdict recomputes the verdict from the submitted
-cells by the map's own rule. Both are archived side by side — the agent's
-conclusion and the chain's recomputation — so that any divergence stays
-visible to a reader. The verdict enum begins with the value for "no
-measurement was made"; green is a finding, never a default
+BeTrueCoreCore.finalizeSession(session_id, result, report_a, report_b)
+   the two reports travel in this call. finalizeSession hands them to
+   HarmonyAgent.computeFinalVerdict, which recomputes the verdict from
+   the reported cells by the map's own rule, and the verdicts it returns
+   are what the session keeps. Both are archived side by side — the
+   agent's conclusion and the chain's recomputation — so that any
+   divergence stays visible to a reader. The verdict enum begins with
+   the value for "no measurement was made"; green is a finding, never
+   a default
         ↓
 BeTrueCoreCore.applySessionParticipation(...)
    per-participant contribution submitted separately from the tally
@@ -111,18 +110,17 @@ BeTrueCoreCore.applySessionParticipation(...)
 All events logged to Celestia DA
 ```
 
-**Read the two middle steps apart.** The recomputation above is a step the
-package can perform and not a step it performs: `computeFinalVerdict` is called
-by no contract. `BeTrueCoreCore` holds a pointer to the orchestrating contract
-and never uses it, and `finalizeSession` stores the verdicts out of the
-submitted result without comparison. So in the flow as deployed, the verdict a
-session carries is the agent's conclusion, and the recomputation — if a
-coordinator runs it at all — leaves a separate record beside the session rather
-than a check upon it. An engineer wiring this is wiring two independent calls,
-not one chain. Until finalization draws its verdicts from that computation, or
-refuses a result that disagrees with it, the requirements table of
-`docs/AUTHORITY_CHAIN.md`, §14, carries this as `not established on the
-finalization path`.
+**Read the two middle steps as one.** Since 29.11.2026 the recomputation is a
+step the package performs: `finalizeSession` takes the reported cells in its
+own arguments, calls `computeFinalVerdict` and stores the verdicts it returns,
+so the verdict a session carries is the chain's and the agent's conclusion is
+the record beside it. An engineer wiring this is wiring one chain, not two
+independent calls — and the coordinator of `HarmonyAgent` has to be the core
+itself, or finalization reverts; see the deployment checklist. The requirements
+table of `docs/AUTHORITY_CHAIN.md`, §14, carries this as `established
+29.11.2026`. What it does not establish is that the cells are the right ones:
+the chain applies the map's rule to what it was given, and naming the cells is
+the agent's act.
 
 ---
 
@@ -383,7 +381,7 @@ const voteOptionTreeDepth = 2;
 - [ ] Write registrations into the tree on a cadence (commitRegistrationsToTree), not after each entrant. The call takes no list: leaves are drawn from the core's own queue, from the front, in registration order, so the role chooses when and never who. A call per entrant would show an observer one person entering alone, which is what the batching is for
 - [ ] Deploy EthicalMatrix and populate 736 cells
 - [ ] Deploy HarmonyAgent connected to EthicalMatrix, then register it in EthicalMatrix (setHarmonyAgent)
-- [ ] Set the coordinator in HarmonyAgent (setCoordinator) — without it no verdict can be issued
+- [ ] Set BeTrueCoreCore as the coordinator in HarmonyAgent (setCoordinator) — it has to be the core and not a person: since 29.11.2026 finalizeSession is what calls computeFinalVerdict, so with any other address every finalization reverts. Without this step no verdict can be issued at all
 - [ ] Deploy VWUEngine, then set BeTrueCoreCore as its coordinator (setCoordinator)
 - [ ] NOTE ON EVERY ROLE ASSIGNMENT ABOVE: each one is two steps, not one. The current holder nominates, the nominee accepts, and the role has not moved until acceptance — a deployment that stops after the nomination leaves the contract without a holder and the next step reverting. Both steps emit events; check the events rather than the storage slot
 - [ ] Configure Celestia DA indexer for event logging
