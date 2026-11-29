@@ -277,8 +277,37 @@ interface IBeTrueCore {
         uint256 count_silent;         // participants who stayed silent
         uint256 total_weight_silent;  // Σ VWU of those who stayed silent
         bytes32 zk_proof_hash;        // Hash of ZK correctness proof from coordinator
-        Verdict verdict_option_a;     // Harmony Agent verdict for Option A
-        Verdict verdict_option_b;     // Harmony Agent verdict for Option B
+    }
+
+    /// @notice What the Harmony Agent read on one side of a dilemma: the cells
+    ///         of the 736-point map the outcome touched, the score read in
+    ///         each, and the conclusion the agent drew from them
+    /// @dev Why the conclusion travels here at all, when the chain computes its
+    ///      own. The agent reads a dilemma, which a contract cannot do, and
+    ///      says which cells it touches and with what score. The map holds the
+    ///      rule from cells to colour, and that rule is arithmetic. Since
+    ///      29 November 2026 the verdict a session carries is the chain's own
+    ///      application of that rule to these cells; the conclusion below is
+    ///      recorded beside it through AgentConclusionRecorded, with a flag
+    ///      raised when the two disagree. It is testimony, and it decides
+    ///      nothing.
+    ///
+    ///      What this does not close. The chain checks that the rule was
+    ///      applied to the cells it was given, not that those cells are the
+    ///      right ones: an agent can still steer a result by naming different
+    ///      cells. The cells are testimony for the same reason the conclusion
+    ///      is, and that is recorded in docs/MAPPING_MODEL.md rather than
+    ///      answered here.
+    ///
+    ///      Mirrors HarmonyAgent.SideReport, which carries the same four
+    ///      fields against the Verdict declared in EthicalMatrix.sol. This
+    ///      interface depends on neither contract, so BeTrueCoreCore.sol
+    ///      converts between the two — it is the one file that imports both.
+    struct AgentReport {
+        uint8[] asilomar_ids;    // 1-23, the Asilomar axis of the map
+        uint8[] tdsh_ids;        // 1-32, the TDSH axis
+        uint8[] ematch_scores;   // 0-100, one per cell
+        Verdict agent_verdict;   // the agent's conclusion — testimony, not the result
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -355,11 +384,27 @@ interface IBeTrueCore {
     ///      proves nothing about who stood where — but a result that drops a
     ///      participant, or adds one who was not in the roster, no longer
     ///      passes unnoticed.
+    ///
+    ///      Where the verdict comes from, since 29 November 2026. The two
+    ///      reports carry the cells of the 736-point map the agent read on
+    ///      each side. Finalization hands them to HarmonyAgent, which applies
+    ///      the map's rule to them, and the verdicts it returns are the ones
+    ///      the session keeps. A verdict is therefore no longer submitted:
+    ///      this result carries no field for one, and the agent's own
+    ///      conclusion travels inside the report, where it is recorded as
+    ///      testimony beside the computed verdict rather than taken for it.
+    ///      Until this revision the submitted verdicts were stored and
+    ///      compared with nothing, so a coordinator could recompute one
+    ///      verdict and finalize another with no check noticing.
     /// @param session_id Session to finalize
     /// @param result Aggregated result with ZK correctness proof
+    /// @param report_a What the agent read on Option A
+    /// @param report_b What the agent read on Option B
     function finalizeSession(
         uint256 session_id,
-        SessionResult calldata result
+        SessionResult calldata result,
+        AgentReport   calldata report_a,
+        AgentReport   calldata report_b
     ) external;
 
     // ─────────────────────────────────────────────────────────────
