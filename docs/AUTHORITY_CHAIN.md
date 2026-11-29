@@ -285,12 +285,13 @@ the 736-point map the dilemma touches, applies the map to each side of the
 dilemma separately, and submits the cells, the scores and its own conclusion.
 `HarmonyAgent.sol` does not take that conclusion: it recomputes the verdict
 from the submitted cells and scores and records both, side by side, so that any
-divergence between them stays in the archive permanently. That recomputation is
-not on the path a session takes — no contract calls it, and `finalizeSession`
-stores the verdicts arriving in the submitted result without comparing them
-with anything — so the verdict a session carries is the agent's conclusion, and
-the requirements table in §14 records this as not established on the
-finalization path. An agent that can alter nothing can still be wrong about
+divergence between them stays in the archive permanently. Since 29.11.2026 that
+recomputation is the path a session takes: `finalizeSession` hands it the
+reported cells and stores the verdicts it returns, so the verdict a session
+carries is the chain's and not the agent's conclusion, and the requirements
+table in §14 records this as established 29.11.2026. What the chain does not
+check is whether the cells are the right ones. An agent that can alter nothing
+can still be wrong about
 what it reports, and the text it reads is written by participants. That is the
 subject of §13; who may hold the role that submits at all is the subject of §14.
 
@@ -520,10 +521,11 @@ incorrect evidence consumed by a downstream component (*ibid.*, entry LLM07).
 Nothing in the observation layer detects it. The divergence between the agent's
 conclusion and the recomputed verdict is a trace of a steered agent rather than
 a detection of one — and it is preserved only where that recomputation is run.
-No contract calls it today, so a session finalized without it leaves the agent's
-conclusion standing alone, with nothing beside it to diverge from, and the one
-trace this section relies on is absent. The requirements table in §14 records
-that as not established on the finalization path.
+Since 29.11.2026 every finalization runs it: finalizeSession computes the
+verdict from the reported cells and stores that, so the agent's conclusion is
+never left standing alone, and the trace this section relies on is written for
+every session. The requirements table in §14 records that as established
+29.11.2026.
 
 **Two things that are not defences, named so they are not mistaken for any.**
 The nine agents are isolated from one another, which bounds a fault in one
@@ -628,7 +630,7 @@ holds a role, and two are established by the code.
 | A new Merkle root adds exactly the commitments declared | L1 | established 28.11.2026 | the chain itself. `BeTrueCoreCore` appends every registration to a queue nothing else writes to, `commitRegistrationsToTree` is the only caller of `insertBatch` and draws from the front of that queue in order, `contracts/CompositionTree.sol` computes the root, `removeLeaf` is reachable by no code, and `openSession` keeps the root as the session's snapshot. `contracts/NINNullifierRegistry.sol` holds no root of its own and verifies against that snapshot; `updateMerkleRoot` no longer exists. Checkable by a stranger from the event log alone: each batch is announced with its leaves, each transition with its root, each session with the root it opened with. What this does NOT establish: that the commitments are one per person — the row below — and that an entry is sound, which rests on the ceremony and is the first of the three doors in `circuits/COMPILE.md` |
 | A root transition is provable without disclosing the number of leaves | L1 | not established | nothing. The row above is established with the count public: each batch is announced with its size, and `size()` reports the total. The stronger form — the same proof of set equality disclosing no counts — has no implementation here and is not ordinary engineering. It is the second half of the item the roadmap records, and the place where outside specialist work is needed |
 | The holder of a role is the community rather than one person | all | not established, and not a document away | nothing, while a role is held by an address — and no statute closes it either. The association that runs the application has a constitution; the community inside it has no legal personhood by design, is founded on the initiative of any citizen, and requires no document at all. That is the point of the root this architecture chooses: authority begins at the procedure of decision, not at a register entry. What is honest today is disclosure rather than proof — who holds each key, published. What establishes the claim is not a document but the disappearance of the role: by Trial 3 the community governs through the protocol itself, and there is nothing left to hold. See the three trials at the coordinator field in `src/Poll.sol` |
-| A verdict was computed by the rule the map states | L2 | not established on the finalization path | HarmonyAgent.computeFinalVerdict recomputes the verdict from the submitted cells and scores and records both its own result and the agent's conclusion, so a divergence there stays in the archive. No contract calls it: finalizeSession in BeTrueCoreCore.sol stores the verdicts that arrive in the submitted result and compares them with nothing. The recomputation stands beside the path, not on it, and a coordinator may compute one verdict and finalize another
+| A verdict was computed by the rule the map states | L2 | established 29.11.2026 | the chain itself. finalizeSession in BeTrueCoreCore.sol hands the reported cells to HarmonyAgent.computeFinalVerdict and stores the verdicts it returns, so a conclusion submitted beside them decides nothing and a coordinator cannot finalize a verdict of its own choosing. That function is onlyCoordinator and the core holds the role, so no binding verdict can be recorded by any other route. The agent's conclusion is archived beside the computed one by AgentConclusionRecorded, with a flag where the two disagree. What this does NOT establish: that the cells are the right ones — the chain applies the rule to what it was given, and a steered agent can still move a result by naming different cells, which is the subject of §13
 | A role passed, and when | all | documented primitive | the handover events, each carrying the counter of its file |
 | The tally is correct without publishing the figures it is computed over | L1 | not established | nothing. The same class of missing primitive as the proof of set equality named at L1; it is what would close the reconstruction described in §11 |
 
