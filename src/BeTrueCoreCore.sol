@@ -855,9 +855,20 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      "the result opens to everyone at one moment" is not exact, and
     ///      the Panorama is the moment of showing, not the moment of
     ///      becoming knowable.
+    ///
+    ///      This call is the only path to a verdict. computeFinalVerdict is
+    ///      onlyCoordinator on HarmonyAgent, so that contract's coordinator
+    ///      has to be this one for the call below to go through — a wiring
+    ///      step of its own at deployment, like the one VWUEngine already
+    ///      needs. The consequence is deliberate: once wired, nobody can
+    ///      record a binding verdict except by finalizing a session through
+    ///      here. previewVerdict stays open for rehearsal, writes nothing
+    ///      and binds nothing.
     function finalizeSession(
         uint256 session_id,
-        SessionResult calldata result
+        SessionResult calldata result,
+        AgentReport   calldata report_a,
+        AgentReport   calldata report_b
     ) external override onlyCoordinator sessionExists(session_id) {
         require(!sessions[session_id].finalized, "Already finalized");
         require(
@@ -885,11 +896,41 @@ contract BeTrueCoreCore is IBeTrueCore {
             "Weights do not account for the roster"
         );
 
+        // The verdict the session keeps is the chain's own, computed here from
+        // the cells the agent reported. What the agent concluded from those
+        // same cells travels in the report and is recorded by the call below
+        // through AgentConclusionRecorded, with a flag raised when the two
+        // disagree. Until 29 November 2026 the submitted verdicts were stored
+        // and compared with nothing, so a coordinator could recompute one
+        // verdict and finalize another, and no check noticed.
+        //
+        // Verdict is declared twice — in EthicalMatrix.sol for the computation
+        // and in IBeTrueCore.sol for the archive — with the same values in the
+        // same order, which test_the_two_verdict_enums_agree asserts. This file
+        // imports both, so the conversion belongs here and nowhere else.
+        HarmonyAgent.SideReport memory side_a = HarmonyAgent.SideReport({
+            asilomar_ids:  report_a.asilomar_ids,
+            tdsh_ids:      report_a.tdsh_ids,
+            ematch_scores: report_a.ematch_scores,
+            agent_verdict: EthicalMatrix.Verdict(uint8(report_a.agent_verdict))
+        });
+        HarmonyAgent.SideReport memory side_b = HarmonyAgent.SideReport({
+            asilomar_ids:  report_b.asilomar_ids,
+            tdsh_ids:      report_b.tdsh_ids,
+            ematch_scores: report_b.ematch_scores,
+            agent_verdict: EthicalMatrix.Verdict(uint8(report_b.agent_verdict))
+        });
+
+        (
+            EthicalMatrix.Verdict computed_a,
+            EthicalMatrix.Verdict computed_b
+        ) = harmonyAgent.computeFinalVerdict(session_id, side_a, side_b);
+
         // Store result
         sessionResults[session_id] = result;
         sessions[session_id].finalized = true;
-        sessions[session_id].verdict_option_a = result.verdict_option_a;
-        sessions[session_id].verdict_option_b = result.verdict_option_b;
+        sessions[session_id].verdict_option_a = Verdict(uint8(computed_a));
+        sessions[session_id].verdict_option_b = Verdict(uint8(computed_b));
 
         emit SessionFinalized(session_id, result);
     }
