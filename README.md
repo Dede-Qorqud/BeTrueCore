@@ -88,12 +88,12 @@ For further details, see the official **[BeTrueCore MVP Pilot Programme Document
 | L4 — Archive | Celestia (DA) | Storage of millions of proofs at low cost | Audit infrastructure |
 | L5 — AI Agents | Analyst × 3 / Strategist × 3 / Sentinel × 3 | Observation of aggregates, reported as testimony the chain checks against the map | Observation — not decision |
 
-> *Note: Sybil identification is not a function of this layer. An extra entry leaves no aggregate for an agent to notice, and registration verifies no proof on-chain; resistance rests on the identifier checked at the e-government gateway, outside the protocol. What the layer does read includes text written by participants — the dilemma of the session — and the boundary that follows is in [WHITEPAPER.md](WHITEPAPER.md) 5.8 and [AUTHORITY_CHAIN.md](docs/AUTHORITY_CHAIN.md) §13.*
+> *Note: Sybil identification is not a function of this layer. An extra entry leaves no aggregate for an agent to notice; and though registration has verified a Groth16 proof on-chain since 25.11.2026, that proof shows knowledge of a commitment's preimages and not that one person holds one leaf, so resistance still rests on the identifier checked at the e-government gateway, outside the protocol. What the layer does read includes text written by participants — the dilemma of the session — and the boundary that follows is in [WHITEPAPER.md](WHITEPAPER.md) 5.8 and [AUTHORITY_CHAIN.md](docs/AUTHORITY_CHAIN.md) §13.*
 
 Four non-negotiable components for system launch:
 1. Anti-collusion smart contract (Circom/Groth16) — voting core · draft v0.1 ✓
 2. ZK identity proof — circom circuit (NIN-code → ZK-Proof) · draft v0.1 ✓
-3. On-chain verifier for the registration proof — without it registration accepts any value and the circuit of point 2 guards nothing · not written
+3. On-chain verifier for the registration proof — `contracts/RegistrationVerifier.sol`; `register` checks the proof against the commitment being registered before the registry is touched · written 25.11.2026 ✓
 4. VWU calculation contract — vote weight computation · v0.8 ✓
 
 > Without these four components the system does not function.
