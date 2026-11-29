@@ -783,7 +783,7 @@ contract AssertionsTest is Test, RegistrationFixtures {
     function _finalize(uint256 session_id, IBeTrueCore.SessionResult memory r)
         internal
     {
-        _finalize(session_id, _result(session_id, 0, 0, 0, 0, 1, roster_weight));
+        core.finalizeSession(session_id, r, _noReport(), _noReport());
     }
 
     /// @dev Whether a 32-byte value appears anywhere in an event's data field,
