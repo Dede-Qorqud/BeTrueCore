@@ -190,8 +190,8 @@ interface IBeTrueCore {
         uint256 roster_weight;        // Σ VWU of that roster, at that moment
         uint256 roster_root;          // Root of the composition tree at that moment — kept for ever
         bool    finalized;            // Whether anti-collusion coordinator has published the result
-        Verdict verdict_option_a;     // Harmony Agent verdict for Option A
-        Verdict verdict_option_b;     // Harmony Agent verdict for Option B
+        Verdict verdict_option_a;     // Option A as the map reads it — computed by the chain
+        Verdict verdict_option_b;     // Option B as the map reads it — computed by the chain
     }
     /// @notice Session result after coordinator finalization — the Panorama,
     ///         as numbers
