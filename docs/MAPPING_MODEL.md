@@ -173,7 +173,7 @@ Two premises lie outside that perimeter and are closed by no scheme here: someon
 
 ### The Coordinator Role — a boundary of its own
 
-The coordinator named in the tables above is a role held by an address, as are the address that writes the Merkle root and the address registered as the Harmony Agent in the matrix contract. The roles are named here rather than left implicit, because a boundary document that omits them describes a protocol with no holders.
+The coordinator named in the tables above is a role held by an address, as is the address registered as the Harmony Agent in the matrix contract. A third stood here until 28 November 2026 — the address that wrote the Merkle root — and it is named as gone rather than struck out, because this section ends by saying that a role becomes proved by disappearing, and this is the one that did: the chain now computes the root itself from the core's own queue of registrations. The roles are named here rather than left implicit, because a boundary document that omits them describes a protocol with no holders.
 
 **What holds.** A role is transferred in two steps and never in one: the current holder nominates, the nominee accepts, and nothing has moved until acceptance. Both steps emit events, so a change of hands is archived rather than silent. No role reads an individual choice, alters a record already written, or changes a participant's weight, and the bounds a contract places on the values it accepts hold against the role as against anyone else.
 
