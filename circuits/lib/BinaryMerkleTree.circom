@@ -36,18 +36,19 @@ include "circomlib/circuits/mux1.circom";
  *
  * WHAT THIS TEMPLATE DOES NOT PROVE — state it this way wherever membership
  * is described. It proves that a leaf lies under the root it was given. It
- * says nothing about where that root came from. A transition from one root to
- * the next — that the new root is the old one with exactly the announced
- * commitments inserted, and nothing else — is not expressed here, and no
- * published artefact of this project expresses it today. The tree is built
- * off-chain and only its root reaches the contract, so a root carrying a leaf
- * nobody chose verifies exactly as well as an honest one, and every proof
- * against it succeeds.
- * Membership therefore rests on trust in whoever computes the root, and that
- * is to be named as organisational wherever the roster is called closed. The
- * primitive still absent is a third-party-verifiable proof of set equality
- * that discloses no counts; it is the `not established` row of the
- * requirements table (WHITEPAPER.md 5.6, docs/AUTHORITY_CHAIN.md §14).
+ * says nothing about where that root came from, and that has not changed:
+ * nothing inside a circuit can. What changed is outside it. Since 28 November
+ * 2026 the root is not handed in at all — contracts/CompositionTree.sol
+ * computes it on chain from the core's own queue of registrations, every batch
+ * is announced with its leaves and every session with the root it opened with,
+ * so a reader holding the event log rebuilds the tree and arrives at the root
+ * or fails to. A root carrying a leaf nobody chose can no longer be produced,
+ * and membership no longer rests on trust in whoever computed it: the
+ * requirements table records that row as established on that date.
+ * The primitive still absent is the same proof disclosing no counts — today
+ * every batch is announced with its size and size() reports the total. That
+ * is the `not established` row of the requirements table (WHITEPAPER.md 5.6,
+ * docs/AUTHORITY_CHAIN.md §14).
  *
  * NO DOMAIN SEPARATION between leaves and internal nodes: both are outputs of
  * Poseidon(2), and nothing in this template tells them apart. Today that is
