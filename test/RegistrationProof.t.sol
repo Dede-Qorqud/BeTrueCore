@@ -27,8 +27,9 @@ import "./RegistrationFixtures.sol";
 /// an address. One person who generates two secrets registers twice, and the
 /// test named for that passes on purpose. Sybil-resistance at L0 therefore
 /// remains an organisational guarantee — the client that checks the number at
-/// the gateway, and whoever computes the tree root — and is to be named as
-/// organisational wherever it is claimed.
+/// the gateway, and that one alone since 28 November 2026, when the chain
+/// began computing the tree root itself from the core's own queue — and is to
+/// be named as organisational wherever it is claimed.
 ///
 /// The proofs come from RegistrationFixtures, which carries their provenance
 /// and the ceremony behind their key: Phase 2 has one contributor, so this key
