@@ -92,6 +92,10 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
         // anti-collusion coordinator address talks to core, never to the engine.
         vwuEngine.setCoordinator(address(core));
 
+        // Finalization recomputes the verdict through HarmonyAgent, and
+        // computeFinalVerdict is onlyCoordinator there, so the core has to
+        // hold that role too.
+        harmony.setCoordinator(address(core));
         // Populate a subset of the 736-point matrix for testing
         _populateTestMatrix();
 
@@ -497,10 +501,45 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
             total_weight_b:      base,
             count_silent:        0,
             total_weight_silent: 0,
-            zk_proof_hash:       keccak256("valid_zk_proof"),
-            verdict_option_a:    IBeTrueCore.Verdict.YELLOW,
-            verdict_option_b:    IBeTrueCore.Verdict.GREEN
+            zk_proof_hash:       keccak256("valid_zk_proof")
         });
+    }
+
+    /// @dev An empty report: no cells read on that side, so the map has nothing
+    ///      to measure and the verdict comes back UNDETERMINED.
+    function _noReport() internal pure returns (IBeTrueCore.AgentReport memory) {
+        return IBeTrueCore.AgentReport({
+            asilomar_ids:  new uint8[](0),
+            tdsh_ids:      new uint8[](0),
+            ematch_scores: new uint8[](0),
+            agent_verdict: IBeTrueCore.Verdict.UNDETERMINED
+        });
+    }
+
+    /// @dev A report naming one cell, the score read in it, and the conclusion
+    ///      the agent drew from it.
+    function _report(uint8 asilomar, uint8 tdsh, uint8 score, IBeTrueCore.Verdict v)
+        internal pure returns (IBeTrueCore.AgentReport memory)
+    {
+        uint8[] memory ids = new uint8[](1);
+        uint8[] memory tds = new uint8[](1);
+        uint8[] memory sc  = new uint8[](1);
+        ids[0] = asilomar;
+        tds[0] = tdsh;
+        sc[0]  = score;
+        return IBeTrueCore.AgentReport({
+            asilomar_ids:  ids,
+            tdsh_ids:      tds,
+            ematch_scores: sc,
+            agent_verdict: v
+        });
+    }
+
+    /// @dev Finalize with nothing reported on either side.
+    function _finalize(uint256 session_id, IBeTrueCore.SessionResult memory r)
+        internal
+    {
+        core.finalizeSession(session_id, r, _noReport(), _noReport());
     }
 
     /// @dev Helper: register two participants and open a session over them.
@@ -540,27 +579,36 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
         // Warp past time lock
         vm.warp(block.timestamp + 3601);
 
+        // One cell per side, both CRITICAL in this matrix. Option A is read at
+        // 50, which is the YELLOW band and not a breach; Option B at 90, which
+        // is GREEN. The colours asserted below are what the map gives from
+        // those cells — the agent's own conclusion agrees here, and either way
+        // it is not what gets stored.
         vm.prank(coordinator);
-        core.finalizeSession(session_id, _panorama(session_id, base));
+        core.finalizeSession(
+            session_id,
+            _panorama(session_id, base),
+            _report(6,  2, 50, IBeTrueCore.Verdict.YELLOW),
+            _report(12, 4, 90, IBeTrueCore.Verdict.GREEN)
+        );
 
         IBeTrueCore.Session memory s = core.getSession(session_id);
         assertTrue(s.finalized, "Session should be finalized");
         assertEq(
             uint8(s.verdict_option_a),
             uint8(IBeTrueCore.Verdict.YELLOW),
-            "Option A must carry its own verdict"
+            "Option A carries the colour the map gives from its cell"
         );
         assertEq(
             uint8(s.verdict_option_b),
             uint8(IBeTrueCore.Verdict.GREEN),
-            "Option B must carry its own verdict"
+            "Option B carries the colour the map gives from its cell"
         );
         assertTrue(
             uint8(s.verdict_option_a) != uint8(s.verdict_option_b),
             "Each side carries its own colour, not one colour for the whole session"
         );
     }
-
     function test_Core_PanoramaRowsAccountForTheRoster() public {
         uint256 base = vwuEngine.VWU_BASE();
         IBeTrueCore.SessionResult memory result = _panorama(1, base);
@@ -586,7 +634,7 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
 
         vm.prank(coordinator);
         vm.expectRevert("Time lock not reached");
-        core.finalizeSession(session_id, _panorama(session_id, base));
+        _finalize(session_id, _panorama(session_id, base));
     }
 
     function test_Core_RosterIsFixedWhenSessionOpens() public {
@@ -631,14 +679,12 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
             total_weight_b:      0,
             count_silent:        0,
             total_weight_silent: 0,
-            zk_proof_hash:       keccak256("proof"),
-            verdict_option_a:    IBeTrueCore.Verdict.UNDETERMINED,
-            verdict_option_b:    IBeTrueCore.Verdict.UNDETERMINED
+            zk_proof_hash:       keccak256("proof")
         });
 
         vm.prank(coordinator);
         vm.expectRevert("Rows do not account for the roster");
-        core.finalizeSession(session_id, result);
+        _finalize(session_id, result);
     }
 
     function test_Core_ParticipationMustCoverTheRoster() public {
@@ -657,13 +703,11 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
             total_weight_b:      0,
             count_silent:        1,
             total_weight_silent: base,
-            zk_proof_hash:       keccak256("proof"),
-            verdict_option_a:    IBeTrueCore.Verdict.GREEN,
-            verdict_option_b:    IBeTrueCore.Verdict.UNDETERMINED
+            zk_proof_hash:       keccak256("proof")
         });
 
         vm.prank(coordinator);
-        core.finalizeSession(session_id, result);
+        _finalize(session_id, result);
 
         // A list covering only the one who chose must be refused: the silent
         // participant is in the roster and gets a record like everyone else.
