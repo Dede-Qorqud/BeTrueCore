@@ -55,18 +55,20 @@ import "./EthicalMatrix.sol";
 /// a third party being able to check that the threshold was applied honestly.
 /// AI is the notary; the map is what judges.
 ///
-/// What is not wired yet, and is to be read together with the paragraph above.
-/// No contract of this package calls computeFinalVerdict. BeTrueCoreCore holds
-/// a pointer to this contract and never uses it: finalizeSession stores the two
-/// verdicts that arrive in the submitted SessionResult, and nothing compares
-/// them with anything computed here. The recomputation therefore exists and
-/// emits its events, but it stands beside the finalization path rather than on
-/// it — a coordinator may compute here and finalize with different verdicts,
-/// and no check notices. Until finalizeSession takes its verdicts from this
-/// computation, or refuses a result that disagrees with it, "the chain
-/// recomputes" names a function that is available, not a guarantee that is
-/// enforced, and every text of this project is to say so. Closing it is a
-/// revision of the finalization path, not a correction to this file.
+/// Wired since 29 November 2026, and to be read together with the paragraph
+/// above. BeTrueCoreCore.finalizeSession takes the cells the agent reported,
+/// calls computeFinalVerdict and stores the verdicts it returns, so what a
+/// session carries is the chain's own application of the map's rule. A
+/// conclusion that disagrees with it changes nothing and is kept beside it by
+/// AgentConclusionRecorded. There is no other way in: this function is
+/// onlyCoordinator and the core holds that role, so a binding verdict cannot
+/// be recorded except by finalizing a session.
+///
+/// What this does not close. The chain checks that the rule was applied to the
+/// cells it was given, never that those cells are the right ones. A steered
+/// agent can still move a result by naming different cells, and the cells are
+/// testimony for the same reason the conclusion is. That limit is carried in
+/// docs/MAPPING_MODEL.md: it belongs to the reading, not to this file.
 
 contract HarmonyAgent {
 
@@ -100,11 +102,15 @@ contract HarmonyAgent {
     address public pendingDeployer;
 
     /// @notice The only address permitted to compute a binding verdict
-    /// @dev By design this is the protocol itself. A human operator holds the
-    ///      role only during the MVP trials, as scaffolding — not as a mode of
-    ///      operation. Without the restriction, any address could write
-    ///      arbitrary scores into the audit trail: the matrix admits whoever
-    ///      comes through this contract.
+    /// @dev By design this is the protocol itself, and since 29 November 2026
+    ///      it has to be: BeTrueCoreCore.finalizeSession is what calls
+    ///      computeFinalVerdict, so unless this field holds the core contract
+    ///      every finalization reverts here. What stood in this place before —
+    ///      that a human operator holds the role during the MVP trials, as
+    ///      scaffolding — now describes an arrangement under which no session
+    ///      can be finalized at all. Without the restriction, any address
+    ///      could write arbitrary scores into the audit trail: the matrix
+    ///      admits whoever comes through this contract.
     address public coordinator;
 
     modifier onlyDeployer() {
