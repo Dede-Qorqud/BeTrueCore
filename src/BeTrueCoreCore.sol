@@ -198,14 +198,18 @@ contract BeTrueCoreCore is IBeTrueCore {
 
     /// @notice Number of successful register() calls — aggregate only
     /// @dev Not the number of people, and not the size of the community.
-    ///      register() verifies no proof and restricts no caller, so this
-    ///      counts entries that anyone could have created, one per call.
-    ///      It is also unrelated to the Merkle root held in
-    ///      NINNullifierRegistry.sol on L1: that root fixes the set of
-    ///      commitments, this counter is incremented here on L2, and no
-    ///      function in either contract compares the two. A reader who takes
-    ///      getParticipantCount() for the roster is reading a number that
-    ///      rests on the same trust as the root — the party that computes it.
+    ///      register() verifies a Groth16 proof of the commitment and takes
+    ///      one entry per registered secret, so an entry counted here cost a
+    ///      proof rather than a call. It is still not a count of people: one
+    ///      human who generates two secrets holds two provable commitments,
+    ///      and nothing here tells those from two made by two people.
+    ///      It is no longer unrelated to the tree, either. Every call counted
+    ///      here pushes its commitment into the queue from which
+    ///      contracts/CompositionTree.sol is fed, in that order, so this
+    ///      counter and the tree differ by pendingTreeRegistrations() — the
+    ///      part of the queue not yet committed — and by nothing else. What a
+    ///      session proves membership against is neither of the two but
+    ///      roster_root, the root it snapshotted when it opened.
     uint256 private participantCount;
 
     /// @notice Σ VWU of every registered participant, kept in step with the
@@ -611,16 +615,22 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      beginners and no influence.
     ///      What distinctness of persons actually rests on therefore lies
     ///      outside this contract and outside cryptography — the client that is
-    ///      supposed to check the number at the e-government gateway, and
-    ///      whoever computes the tree root. Both guarantees are organisational,
-    ///      and they are to be named as organisational everywhere
-    ///      Sybil-resistance is claimed for L0.
+    ///      supposed to check the number at the e-government gateway. That is
+    ///      one guarantee and no longer two: since 28 November 2026 no party
+    ///      computes the tree root, because contracts/CompositionTree.sol
+    ///      computes it on chain from the core's own queue of registrations.
+    ///      The remaining guarantee is organisational, and it is to be named as
+    ///      organisational everywhere Sybil-resistance is claimed for L0.
     ///      Of the three doors into the roster listed in circuits/COMPILE.md
-    ///      this was the widest and is now the narrowest. The other two stand
-    ///      open and untouched: the Phase 2 ceremony of the trusted setup, and
-    ///      updateMerkleRoot in NINNullifierRegistry.sol. Closing one while two
-    ///      stand open changes little, and this entry is not to be read as the
-    ///      roster being closed. See the corresponding block in
+    ///      this was the widest and is now the narrowest. The second — the
+    ///      registry root — closed on 28 November 2026: the registry holds no
+    ///      root of its own, it asks the session for the root that session
+    ///      opened with, and updateMerkleRoot no longer exists. One door stands
+    ///      open, the Phase 2 ceremony of the trusted setup, and it is now the
+    ///      binding one: a single contributor can forge a membership proof for
+    ///      a leaf that is not in the tree, and no root on chain tells such a
+    ///      proof from an honest one. So this entry is still not to be read as
+    ///      the roster being closed. See the corresponding block in
     ///      NINCommitment.circom.
     function register(
         bytes32 identity_commitment,
