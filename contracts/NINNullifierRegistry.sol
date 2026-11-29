@@ -16,8 +16,9 @@ pragma solidity ^0.8.24;
  * ───────
  * This contract is the on-chain counterpart to NINIdentityProof.circom.
  * It stores:
- *   1. The Merkle root of the registered voter tree
- *   2. Which nullifiers have been used (per session)
+ *   Which nullifiers have been used (per session), and nothing else. Until
+ *   28 November 2026 it also held the Merkle root of the registered voter
+ *   tree; it now asks the session for the root that session opened with.
  *
  * And verifies:
  *   - A valid Groth16 ZK proof (via the generated Verifier.sol)
@@ -30,8 +31,10 @@ pragma solidity ^0.8.24;
  * What the network sees, which is a different question (audit lens B5): the
  * same set, earlier, and alongside the address that sent it. Arguments travel
  * the peer-to-peer network in the open before any block holds them, and that
- * includes the calls a block never holds — proofs rejected, replaced, or made
- * stale by a root change. Those leave no trace in the chain and are kept by
+ * includes the calls a block never holds — proofs rejected or replaced. Until
+ * 28 November 2026 a root change could make one stale too; a session now keeps
+ * the root it opened with, so a proof in flight no longer goes stale. Those
+ * leave no trace in the chain and are kept by
  * anyone who was watching. The NIN stays out of all of it; the timing and the
  * sender do not.
  *
@@ -41,8 +44,9 @@ pragma solidity ^0.8.24;
  *   L0 (Identity)  — NIN + Web3Auth MPC → commitment (client-side). The
  *                    gateway check that makes the NIN a confirmed number runs
  *                    in the client and is bound to nothing here: this contract
- *                    receives a root and never learns what the leaves under it
- *                    were built from. See NINCommitment.circom, "what this
+ *                    holds no root, asks the session for the one it opened
+ *                    with, and never learns what the leaves under it were
+ *                    built from. See NINCommitment.circom, "what this
  *                    circuit proves and what it does not".
  *   L1 (Proofs)    ← THIS CONTRACT and Poll.sol — the proof layer:
  *                    Poll.joinPoll calls verifyAndRegister before a
@@ -184,9 +188,11 @@ contract NINNullifierRegistry {
     ///      its root afresh.
     ///
     ///      What this role can do, stated together rather than at two functions
-    ///      (audit lens B8): it writes the Merkle root, which decides who is in
-    ///      the set at all, and it repoints the registry at another Poll
-    ///      contract. Neither power is constrained by any proof. And it is a
+    ///      (audit lens B8): it repoints the registry at another Poll contract,
+    ///      and that is the whole of it. Until 28 November 2026 it also wrote
+    ///      the Merkle root, which decided who was in the set at all; the root
+    ///      is now computed on chain and no address writes one. The power that
+    ///      is left is constrained by no proof. And it is a
     ///      different address from the coordinator in Poll.sol and in
     ///      BeTrueCoreCore.sol — nothing here requires the two to coincide,
     ///      nothing checks it, and no event pairs them. So the community
