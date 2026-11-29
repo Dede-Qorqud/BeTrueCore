@@ -57,8 +57,9 @@ include "./lib/BinaryMerkleTree.circom";
  *                     different secrets produce two nullifiers in the same
  *                     session. Nothing binds one citizen to one live leaf:
  *                     neither this circuit, which sees no attestation, nor the
- *                     chain, where the tree is assembled off-chain and the
- *                     root is written by a single address. Secret rotation
+ *                     chain, which since 28 November 2026 computes the root
+ *                     itself from the core's own queue and therefore vouches
+ *                     for the set but never for the person. Secret rotation
  *                     (NINCommitment.circom) is one case of this, not all of
  *                     it.
  *
@@ -104,11 +105,12 @@ include "./lib/BinaryMerkleTree.circom";
  *            The depth is part of the definition of the root: the same set of
  *            participants hashed at another depth yields another root, every
  *            precomputed path stops matching, and every proof already issued
- *            becomes invalid. So it cannot be changed here alone. It changes
- *            in three places at once — this circuit, the off-chain tree
- *            builder, and the root written into the registry — and only while
- *            registration is stopped, because the registry holds a single
- *            root with no window of accepted earlier ones.
+ *            becomes invalid. So it cannot be changed here alone. Since
+ *            28 November 2026 it changes in two places and not three — this
+ *            circuit and contracts/CompositionTree.sol, which computes the
+ *            root on chain. There is no third: no address writes a root. And
+ *            it is not an edit but a redeployment, because LEVELS is a
+ *            constant of that contract and every leaf in it was hashed at 20.
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * PRIVATE INPUTS (known only to the citizen, never disclosed):
@@ -121,7 +123,9 @@ include "./lib/BinaryMerkleTree.circom";
  *
  * PUBLIC INPUTS (known to verifier, stored on-chain):
  *
- *   merkle_root            — current root of registered voter tree (on-chain)
+ *   merkle_root            — the composition root the session opened with, as
+ *                            BeTrueCoreCore snapshotted it; not the tree's
+ *                            current root, which moves while a session runs
  *   external_nullifier     — session_id from Poll.sol (changes each session)
  *
  *   nullifier              — unique per (leaf × session); stored on-chain to
