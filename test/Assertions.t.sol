@@ -563,6 +563,42 @@ contract AssertionsTest is Test, RegistrationFixtures {
             "a breached CRITICAL cell forces RED");
     }
 
+    /// The verdict a session carries is the one the map gives from the cells
+    /// the agent reported, and not the conclusion the agent submitted beside
+    /// them. The cells here are the ones the test above uses: the weighted mean
+    /// reads GREEN and a breached CRITICAL cell forces RED, so an agent that
+    /// averaged and stopped there reaches GREEN without acting in bad faith,
+    /// and a steered one reaches it on purpose. The chain cannot tell those
+    /// apart and does not need to: it applies the map's rule to the cells it
+    /// was given.
+    function test_a_session_keeps_the_verdict_the_map_gives() public {
+        (uint256 session_id, uint256 roster_weight) = _openWithOneParticipant();
+        vm.warp(block.timestamp + DURATION + 1);
+
+        uint8[] memory a = new uint8[](4);
+        uint8[] memory t = new uint8[](4);
+        uint8[] memory s = new uint8[](4);
+
+        a[0] = 1; t[0] = 1;  s[0] = 10;   // CRITICAL, in the RED band
+        a[1] = 2; t[1] = 2;  s[1] = 100;  // HIGH, clean
+        a[2] = 3; t[2] = 10; s[2] = 100;  // HIGH, clean
+        a[3] = 4; t[3] = 20; s[3] = 100;  // HIGH, clean
+
+        (EthicalMatrix.Verdict mapped, , ) = harmony.previewVerdict(a, t, s);
+
+        IBeTrueCore.SessionResult memory r =
+            _result(session_id, 1, roster_weight, 0, 0, 0, 0);
+        r.verdict_option_a = IBeTrueCore.Verdict.GREEN;  // the agent's conclusion
+
+        vm.prank(coordinator);
+        core.finalizeSession(session_id, r);
+
+        assertEq(
+            uint256(core.getSession(session_id).verdict_option_a),
+            uint256(mapped),
+            "the session keeps what the map gives, not what was submitted"
+        );
+    }
     /// Where nothing could be measured the answer is UNDETERMINED, never GREEN.
     /// GREEN would publish "no violations found" where the truth is "nothing
     /// could be read".
