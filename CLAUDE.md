@@ -230,9 +230,9 @@ holding one threshold is how they drift apart.
 
 Three gaps are recorded in this repository. They were not oversights, and the
 records of them are not untidiness to be cleaned up — least of all once one
-is closed. The first closed in code on 28 November 2026 and its record stays
-where it was, saying what closed and what did not; a reader who finds only
-the open ones cannot tell which of the three they are looking at.
+is closed. Two closed in code, on 28 and 29 November 2026, and their records
+stay where they were, saying what closed and what did not; a reader who finds
+only the open ones cannot tell which of the three they are looking at.
 
 1. **Set equality, where the vote checks it — CLOSED 28 November 2026.** The
    record stays, because what is closed has to be named as precisely as what
@@ -274,10 +274,24 @@ the open ones cannot tell which of the three they are looking at.
    That is the second half of the item recorded in the Дорожная карта, and
    it is not ordinary engineering.
    
-3. **The verdict recomputation is not on the session path.**
-   `HarmonyAgent` can recompute a verdict from the submitted cells, but
-   `finalizeSession` in `BeTrueCoreCore.sol` stores the verdicts it receives and
-   compares them with nothing. The function exists; the guarantee does not.
+3. **The verdict recomputation, where finalization uses it — CLOSED
+   29 November 2026.** The record stays, because the limit it leaves standing
+   is read as closed along with it by mistake.
+
+   What holds now. `finalizeSession` in `BeTrueCoreCore.sol` hands the cells
+   the agent reported to `HarmonyAgent.computeFinalVerdict` and stores the
+   verdicts it returns, so a conclusion submitted beside them decides nothing
+   and a coordinator can no longer finalize a verdict of its own choosing.
+   That function is `onlyCoordinator` and the core holds the role, so there is
+   no second way to record a binding verdict. The agent's conclusion is kept
+   beside the computed one by `AgentConclusionRecorded`, with a flag where the
+   two disagree.
+
+   Still open, and not this: the chain checks that the map's rule was applied
+   to the cells it was given, never that those cells are the right ones. A
+   steered agent can still move a result by naming different cells. The cells
+   are testimony for the same reason the conclusion is, and that limit belongs
+   to the reading of a dilemma, not to the finalization path.
 
 4. **`register` proves knowledge of a commitment, not a person.** Closed in
    part on 25 November 2026, and the part that is closed is named precisely, so
