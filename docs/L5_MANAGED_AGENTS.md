@@ -29,13 +29,13 @@ dilemma: the cells of the 736-point map it found touched, their weights, the
 counts of the result, and its own conclusion. `HarmonyAgent.sol` recomputes that
 verdict from the submitted cells by the map's own rule and stores both — the
 agent's conclusion and its own recomputation — so that any divergence stays
-visible. That recomputation is not on the path a session takes today: no
-contract calls it, and `finalizeSession` in `BeTrueCoreCore.sol` stores the
-verdicts arriving in the submitted result without comparing them with anything.
-The verdict a session carries is therefore the agent's conclusion, and the
-recomputation is a record beside it rather than a check upon it. It is carried
-as `not established on the finalization path` in `docs/AUTHORITY_CHAIN.md`,
-§14, and closing it is a revision of the finalization path.
+visible. Since 29.11.2026 that recomputation is the path a session takes:
+`finalizeSession` in `BeTrueCoreCore.sol` hands it the reported cells and
+stores the verdicts it returns. The verdict a session carries is therefore the
+chain's, and the agent's conclusion is the record beside it. It is carried as
+`established 29.11.2026` in `docs/AUTHORITY_CHAIN.md`, §14. What the chain does
+not check is whether the cells are the right ones: naming them is the agent's
+act, and a steered agent can still move a result that way.
 A verdict is issued for each side of a dilemma separately, and silence receives
 none. An agent cannot alter a record, a verdict or a participant's weight, and
 it can still be wrong about what it reports. Read-only closes the write path.
@@ -289,16 +289,14 @@ agent's conclusion and the chain's recomputation. A divergence between the two
 is left visible to a reader instead of being resolved silently in favour of
 either. No agent controls the flow — the flow is mathematics.
 
-**What the flow does not yet include.** `computeFinalVerdict` is called by no
-contract of the package. `BeTrueCoreCore` holds a pointer to the orchestrating
-contract and never uses it: `finalizeSession` takes the two verdicts out of the
-submitted result and compares them with nothing. The recomputation therefore
-runs beside the session rather than inside it, and a coordinator may recompute
-one verdict and finalize another with no check noticing. Until finalization
-draws its verdicts from that computation, or refuses a result that disagrees
-with it, this section describes a function that is available, not a guarantee
-that is enforced. Recorded as `not established on the finalization path` in the
-requirements table of `docs/AUTHORITY_CHAIN.md`, §14.
+**What the flow leaves open.** Since 29.11.2026 `finalizeSession` in
+`BeTrueCoreCore.sol` hands the reported cells to `computeFinalVerdict` and
+stores the verdicts it returns, so the recomputation runs inside the session
+rather than beside it, and a coordinator cannot finalize a verdict of its own
+choosing. Recorded as `established 29.11.2026` in the requirements table of
+`docs/AUTHORITY_CHAIN.md`, §14. What it does not close: the chain applies the
+map's rule to the cells it was given and never checks that those are the right
+cells, so a steered agent can still move a result by naming different ones.
 
 The rule and the evidence have to be told apart here. The rule is fixed: the
 aggregation the contract performs is the same whatever the nine signals say, and
