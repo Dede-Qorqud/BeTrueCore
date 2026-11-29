@@ -44,7 +44,10 @@ import "../contracts/NINNullifierRegistry.sol";
 /// in the tree. The note in circuits/COMPILE.md step 3 allows this only while
 /// the deployment is a test with no real community behind it — which is what
 /// this file is. Before the first session with real participants, Phase 2 is
-/// run again in public with several independent contributors, and the deployed
+/// run again with its entry open to anyone and its transcript published, so
+/// that each contribution is checkable against the one before it — Groth16
+/// needs one honest contributor, not a quorum, so what matters is not how
+/// many contributed but that nobody could have been kept out. The deployed
 /// verifier is the one built from that run, not this one.
 /// @notice Stands in for BeTrueCoreCore, under the one call the registry makes
 /// @dev The registry asks a session for the root it opened with. Here the
