@@ -246,8 +246,11 @@ contract NINNullifierRegistry {
     ///      participant's secret, and the secret is one of the preimages of
     ///      their leaf, so one leaf yields one ticket. Getting from there to
     ///      "one citizen, one ticket" needs each citizen to hold exactly one
-    ///      live leaf, and nothing enforces that: the tree is assembled
-    ///      off-chain and its root is written by a single address.
+    ///      live leaf, and nothing on chain enforces that: one human who
+    ///      generates two secrets registers two commitments, and the tree
+    ///      takes both. What stands against it is the national identifier
+    ///      checked at the gateway, in the client — an organisational
+    ///      guarantee, and named as one.
     ///      See guarantee 3 in NINIdentityProof.circom.
     ///
     ///      Multiple choice changes within the session are allowed via
@@ -313,14 +316,14 @@ contract NINNullifierRegistry {
     // BeTrueCoreCore.sol, VWUEngine.sol, EthicalMatrix.sol and
     // HarmonyAgent.sol: the acting holder names a successor, and the successor
     // takes the role by its own call, which is how it shows it holds the key. A
-    // one-step setter would hand the root-writing power to a mistyped address
-    // with no way back. Naming a different address replaces an unaccepted
-    // proposal; there is no separate cancel.
+    // one-step setter would hand the role to a mistyped address with no way
+    // back. Naming a different address replaces an unaccepted proposal; there
+    // is no separate cancel.
     //
     // The cost, stated rather than hidden: if the key is lost, nothing here
     // moves the role, and reaching it means redeploying this registry and
-    // setting its root afresh. No address outside the role is given a way
-    // round, because such a way is itself the capture surface.
+    // pointing it at Poll.sol afresh. No address outside the role is given a
+    // way round, because such a way is itself the capture surface.
     //
     // What a handover does not change: the successor inherits an unconstrained
     // power. It no longer carries the root: since the registry reads the root
@@ -380,11 +383,12 @@ contract NINNullifierRegistry {
     ///      own it makes Guard 0 meaningless. Before this fix the change left
     ///      no trace of any kind — no event, no counter — so the archive
     ///      could not tell a deliberate lockout from an ordinary failure.
-    ///      Same shape as the silent refusal described at updateMerkleRoot,
-    ///      audit lens B5. The event does not remove the power; it removes
-    ///      the silence. Making the pointer one-time is a decision, not an
-    ///      edit: it would also mean redeploying this registry whenever
-    ///      Poll.sol is replaced.
+    ///      Same shape as the silent refusal that the power to write the root
+    ///      had in this contract until 28 November 2026 — what it could do is
+    ///      in the block at REGISTRAR HANDOVER above. Audit lens B5. The event
+    ///      does not remove the power; it removes the silence. Making the
+    ///      pointer one-time is a decision, not an edit: it would also mean
+    ///      redeploying this registry whenever Poll.sol is replaced.
     /// @param _poll  Address of the deployed Poll.sol
     function setPoll(address _poll) external {
         if (msg.sender != deployer) revert OnlyDeployer();
