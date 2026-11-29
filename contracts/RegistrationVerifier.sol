@@ -22,7 +22,7 @@ pragma solidity >=0.7.0 <0.9.0;
 
 
 /// ─────────────────────────────────────────────────────────────────────────────
-/// RENAMED BY HAND, AND THE RENAME IS THE ONLY EDIT.
+/// RENAMED BY HAND, AND THE RENAME IS THE ONLY EDIT TO THE GENERATED CODE.
 ///
 /// snarkjs names every verifier it exports `Groth16Verifier`. This repository
 /// now holds two of them: contracts/Verifier.sol for NINIdentityProof, the
@@ -32,8 +32,11 @@ pragma solidity >=0.7.0 <0.9.0;
 /// keeps the generated name — renaming it would invalidate nothing
 /// cryptographically but would rewrite a file that is already tested and
 /// referenced. Regenerating this file from the zkey reproduces the generated
-/// name: rename it again, and change nothing else. Step 4b of
-/// circuits/COMPILE.md says so beside the command.
+/// name: rename it again, and change nothing in the code below. Step 4b of
+/// circuits/COMPILE.md says so beside the command. This comment block is a
+/// second edit, written by hand: a regeneration takes it away together with
+/// everything else, so restore it, or the ceremony behind the key goes
+/// unrecorded in the very file that holds the key.
 ///
 /// WHAT THIS VERIFIER PROVES, exactly: that whoever made the proof knows a
 /// nin_preimage, a registration_salt and an identity_secret whose Poseidon
@@ -53,8 +56,10 @@ pragma solidity >=0.7.0 <0.9.0;
 /// 982372c8…2969ae6e. Phase 2 has ONE contributor, who could forge a proof
 /// for a commitment whose preimages nobody knows. Acceptable only while the
 /// deployment is a test with no real community behind it; before the first
-/// session with real participants, Phase 2 is run again in public with several
-/// independent contributors and the deployed verifier is the one from that run.
+/// session with real participants, Phase 2 is run again with its entry open to
+/// anyone and its transcript published — Groth16 needs one honest contributor,
+/// not a quorum, so what matters is not how many contributed but that nobody
+/// could have been kept out. The deployed verifier is the one from that run.
 /// ─────────────────────────────────────────────────────────────────────────────
 contract RegistrationVerifier {
     // Scalar field size
