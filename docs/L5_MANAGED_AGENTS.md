@@ -282,8 +282,8 @@ This matters for the authority chain. The orchestration logic is on-chain,
 verifiable, and cannot be modified by any agent. The nine Managed Agent
 sessions receive task parameters from the contract and return structured JSON
 signals. The Harmony Agent returns more than a signal: for the outcome of each
-dilemma it submits the cells of the 736-point map it found touched, their
-weights, the counts of the result, and its own conclusion — one conclusion per
+dilemma it submits the cells of the 736-point map it found touched, the score
+it read in each, and its own conclusion — one conclusion per
 side of the dilemma, and none for silence. `HarmonyAgent.sol` does not enter
 that conclusion as the verdict. It recomputes the verdict itself from the
 submitted cells, by the map's own rule, and writes both to L4 side by side: the
