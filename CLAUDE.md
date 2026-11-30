@@ -314,10 +314,11 @@ only the open ones cannot tell which of the three they are looking at.
    the party issuing numbers would then link a person to a record.
 
 **How not to close them.** The failure mode here is editing the text rather than
-the code: deleting `not established`, or writing that the verdict is recomputed
-on chain because the function exists. The gap survives and the warning does not,
-and the next reader no longer knows where to look. Close these in code, or leave
-the wording as it stands.
+the code: deleting `not established`, or writing that one commitment is one
+person because registration now verifies a proof. The gap survives and the
+warning does not, and the next reader no longer knows where to look. Close these
+in code, or leave the wording as it stands. The verdict stood here as the second
+example until 29.11.2026, when it was closed in the code instead.
 
 ---
 
