@@ -25,8 +25,10 @@ the chain that recomputes against it.
 What the report then does is part of the specification. The report is an input.
 One agent of the nine — the Harmony Agent — draws the ethical signal and the
 risk signal together and submits a verdict proposal on the outcome of a
-dilemma: the cells of the 736-point map it found touched, their weights, the
-counts of the result, and its own conclusion. `HarmonyAgent.sol` recomputes that
+dilemma: the cells of the 736-point map it found touched, the score it read in
+each, and its own conclusion. The weights belong to the map and not to the
+agent, and the counts of the result travel in the session result rather than
+in this report. `HarmonyAgent.sol` recomputes that
 verdict from the submitted cells by the map's own rule and stores both — the
 agent's conclusion and its own recomputation — so that any divergence stays
 visible. Since 29.11.2026 that recomputation is the path a session takes:
