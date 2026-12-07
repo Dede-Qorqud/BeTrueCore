@@ -34,7 +34,7 @@ contracts/        NINNullifierRegistry, Verifier, RegistrationVerifier,
 circuits/         NINCommitment.circom, NINIdentityProof.circom,
                   lib/BinaryMerkleTree.circom, COMPILE.md, README.md
 test/             BeTrueCore.t.sol — 38 tests of mechanics
-                  Assertions.t.sol — 33 tests of architectural promises
+                  Assertions.t.sol — 34 tests of architectural promises
                   CompositionTree.t.sol — 17 tests of the tree itself, against
                   a real Poseidon
                   RegistrationProof.t.sol — 11 tests of the registration proof
@@ -51,7 +51,7 @@ docs/             ARCHITECTURE_FOUNDATION, AUTHORITY_CHAIN, MAPPING_MODEL,
 ## 2. Build and test
 
 ```bash
-forge test            # src/ + test/ — 108 tests, all passing
+forge test            # src/ + test/ — 109 tests, all passing
 forge build           # src/ only
 FOUNDRY_PROFILE=contracts forge build    # contracts/ — separate profile
 ```
