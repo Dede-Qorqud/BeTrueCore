@@ -2,7 +2,7 @@ name: Forbidden words
 
 # Fails a commit that reintroduces a term the architecture has ruled out.
 #
-# Terms are checked in four classes, because the same word can be a violation
+# Terms are checked in five classes, because the same word can be a violation
 # in one place and correct usage in another:
 #
 #   PHRASE_RE  - matched anywhere in a line, in any text file.
@@ -14,6 +14,9 @@ name: Forbidden words
 #   MARKET_RE  - market vocabulary, whole words, code files only: the documents
 #                name it in order to distance the protocol from it (PSD2,
 #                ERC-4337), which is the intended use.
+#   GONE_RE    - names and wordings that left with the code they described,
+#                matched anywhere in a line, in any text file. The note where
+#                it is defined says what it cannot catch.
 #
 # Whole-word matching keeps "ownership", "commissioner", "commissioned" and
 # "administrator" out of the results while catching "owner" and "commission".
@@ -64,9 +67,60 @@ jobs:
           LADDER_RE="$LADDER_RE|phase [123] the notary|governance \(phase [123]\)"
           PHRASE_RE="$PHRASE_RE|$LADDER_RE"
 
+          # Names and wordings that left the repository together with the code
+          # they described. Matched anywhere in a line, in any text file, so
+          # that a later edit cannot quietly bring one back:
+          #   updateMerkleRoot, rootUpdateCount, MerkleRootUpdated and
+          #     RootOutOfField - the registry root, removed on 28.11.2026.
+          #   assembled off-chain, off-chain tree - the tree that used to be
+          #     built outside the chain. The root is computed on-chain now, by
+          #     contracts/CompositionTree.sol.
+          #   verifies no proof - said of register, which has read a proof of
+          #     NINCommitment since 25.11.2026.
+          #   several independent contributors - the ceremony requirement
+          #     rewritten on 28.11.2026. Groth16 needs one honest contributor,
+          #     not a quorum, and a declared roster of contributors is what
+          #     this architecture rejects everywhere else.
+          #
+          # WHAT THIS CLASS CATCHES AND WHAT IT DOES NOT. About two thirds of
+          # the places the 29.11.2026 sweep had to correct named the departed
+          # thing by its name. Those are the ones a list of words can hold
+          # shut. The remaining third said the same thing in its own words, and
+          # no list of words reaches them. They are caught the way that sweep
+          # caught them: read every line that mentions the subject, search by
+          # subject rather than by word, then run a second pass over text
+          # against text. That is a rule of work, and no check in CI stands in
+          # for it.
+          #
+          # This class reaches tracked files only. The bodies of the three
+          # GitHub issues are project text too, and a stranger reads them
+          # first. They live outside the repository, and no run here sees them.
+          GONE_RE='updateMerkleRoot|rootUpdateCount|MerkleRootUpdated|RootOutOfField'
+          GONE_RE="$GONE_RE|assembled off-chain|off-chain tree|verifies no proof"
+          GONE_RE="$GONE_RE|several independent contributors"
+
           # Lines allowed despite a match, each for a stated reason.
           #  - "biometric data under EU law": the legal term in a statement of law.
           ALLOW_RE='biometric data under EU law'
+
+          # The lines below name something departed in order to say that it is
+          # gone. Each is allowed on its own and anchored to the file it stands
+          # in, so the same wording somewhere else is still caught. A dot after
+          # a name stands for the backtick the documents wrap it in.
+          #  - COMPILE.md, the three doors into the roster: the registry root
+          #    as it used to be written, and the door that closed.
+          ALLOW_RE="$ALLOW_RE"'|^circuits/COMPILE\.md:[0-9]+:.*tree assembled off-chain, and a root carrying a leaf'
+          ALLOW_RE="$ALLOW_RE"'|^circuits/COMPILE\.md:[0-9]+:.*updateMerkleRoot. no longer'
+          #  - COMPILE.md, the deployment recipe: there is no step for a root.
+          ALLOW_RE="$ALLOW_RE"'|^circuits/COMPILE\.md:[0-9]+:# updateMerkleRoot was removed on'
+          #  - AUTHORITY_CHAIN.md, the requirements table: the row that closed.
+          ALLOW_RE="$ALLOW_RE"'|^docs/AUTHORITY_CHAIN\.md:[0-9]+:.*updateMerkleRoot. no longer exists'
+          #  - MACI_ENGINEER_PACKAGE.md, the deployment checklist: the same.
+          ALLOW_RE="$ALLOW_RE"'|^docs/MACI_ENGINEER_PACKAGE\.md:[0-9]+:.*updateMerkleRoot. was removed on'
+          #  - BeTrueCoreCore.sol, the comment over register: the closed door.
+          ALLOW_RE="$ALLOW_RE"'|^src/BeTrueCoreCore\.sol:[0-9]+:.*and updateMerkleRoot no longer exists'
+          #  - NINNullifierRegistry.sol, the comment over the two events.
+          ALLOW_RE="$ALLOW_RE"'|^contracts/NINNullifierRegistry\.sol:[0-9]+:.*used to carry rootUpdateCount'
 
           # CLAUDE.md names the forbidden terms on purpose, in its "never use" column.
           # docs/archived_posts/ holds dated posts whose terminology is superseded;
@@ -86,6 +140,7 @@ jobs:
 
             grep -nIiE "$PHRASE_RE" "$f" | sed "s|^|$f:|" >> "$hits" || true
             grep -nIiE "\b($ARCH_RE)\b" "$f" | sed "s|^|$f:|" >> "$hits" || true
+            grep -nIiE "$GONE_RE" "$f" | sed "s|^|$f:|" >> "$hits" || true
 
             if [[ "$f" =~ $CODE_RE ]]; then
               if [[ "$f" =~ $COMMENTED_RE ]]; then
