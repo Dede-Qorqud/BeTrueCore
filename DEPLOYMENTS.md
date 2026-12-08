@@ -42,8 +42,8 @@ is
 ```
 
 which is the root the membership proof in `test/VerifierRegistry.t.sol` was
-built against, to the digit. No address wrote it, and `updateMerkleRoot` does
-not exist to write it with.
+built against, to the digit. No address wrote it, and the function that once
+let one address write it is gone from the code.
 
 **A session snapshots that root.** `openSession` took it, and
 `NINNullifierRegistry` read it back from the session rather than from any store
