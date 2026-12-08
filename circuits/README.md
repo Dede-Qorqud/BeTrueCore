@@ -3,7 +3,7 @@
 
 **Author:** Farman Guliyev (Safarnur) · ORCID: 0009-0004-4841-594X  
 **Repository:** github.com/Dede-Qorqud/BeTrueCore  
-**Status:** Draft written. Pending compilation and testnet deployment.
+**Status:** Compiled 24.11.2026, deployed to OP Sepolia 8.12.2026. See `COMPILE.md` and `../DEPLOYMENTS.md`.
 
 ---
 
@@ -111,11 +111,11 @@ establishes, and the label names that and nothing wider:
 |------|--------|
 | Circuit design | ✅ Complete |
 | Circom 2.0 code | ✅ Written (v0.1) |
-| Compilation (`circom --r1cs --wasm`) | ⬜ Pending — needs dev environment |
-| Trusted setup (ptau + phase 2) | ⬜ Pending |
-| `Verifier.sol` generation (snarkjs) | ⬜ Pending — generated after trusted setup |
-| Testnet deployment (Sepolia) | ⬜ Pending |
-| Integration test with `BeTrueCoreCore.sol` | ⬜ Pending |
+| Compilation (`circom --r1cs --wasm`) | ✅ 24.11.2026, circom 2.2.3. Figures in `COMPILE.md` |
+| Trusted setup (ptau + phase 2) | ✅ Run. Phase 2 has one contributor, which `COMPILE.md` step 3 allows only for a test deployment. It is run again, with its entry open to anyone, before a first session with real participants |
+| `Verifier.sol` generation (snarkjs) | ✅ Both verifiers generated. The voting one was reissued 8.12.2026 with the ceremony |
+| Testnet deployment | ✅ OP Sepolia 8.12.2026, chain id 11155420. Addresses in `../DEPLOYMENTS.md` |
+| Integration test with `BeTrueCoreCore.sol` | ✅ On chain: a valid membership proof accepted against the session's root, an altered one refused. `../DEPLOYMENTS.md` |
 
 See `circuits/COMPILE.md` for the full compilation and deployment guide.
 
