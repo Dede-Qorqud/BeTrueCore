@@ -337,6 +337,7 @@ example until 29.11.2026, when it was closed in the code instead.
 | Anti-collusion integration | `docs/MACI_ENGINEER_PACKAGE.md` |
 | Compiling and deploying the circuits | `circuits/COMPILE.md` |
 | What is deployed, where, and what the deployment does not show | `DEPLOYMENTS.md` |
+
 ---
 
 *THE MIRROR REFLECTS • THE NOTARY BEARS WITNESS • THE MATRIX MEASURES*
