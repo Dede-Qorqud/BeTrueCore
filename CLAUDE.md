@@ -14,15 +14,19 @@ the participant is not named and the decision is verifiable. Six layers:
 | Layer | What it does | State |
 |---|---|---|
 | L0 — Identity | NIN-code + MPC; the identifier never leaves the device | circuits drafted, MPC not integrated |
-| L1 — Proofs | zk-SNARKs, Circom/Groth16, anti-collusion pattern | circuits drafted v0.1, no verifier deployed |
-| L2 — Execution | Optimism; session lifecycle and VWU accounting | contracts written, not deployed |
+| L1 — Proofs | zk-SNARKs, Circom/Groth16, anti-collusion pattern | circuits v0.1 compiled, both verifiers deployed to OP Sepolia 8.12.2026 |
+| L2 — Execution | Optimism; session lifecycle and VWU accounting | contracts written and deployed to OP Sepolia 8.12.2026, demonstration only |
 | L3 — Lock | Lit Protocol time-lock | not integrated |
 | L4 — Archive | Celestia DA | not integrated |
 | L5 — AI Agents | Analyst ×3, Strategist ×3, Sentinel ×3 — read-only | specified, not implemented |
 
-Stage: TRL 2 → TRL 3. The contracts compile and the test suite passes; nothing
-is deployed. Of the three gaps named in section 7, the first closed in code on
-28 November 2026 and two stand open.
+Stage: TRL 2 → TRL 3. The contracts compile, the test suite passes, and ten of
+them are on OP Sepolia as of 8 December 2026. That installation demonstrates
+that the code runs on a public chain and is not a community's: one leaf built
+from test data, every role on one address, and that address's key public. The
+addresses and the four checks made on the chain are in `DEPLOYMENTS.md`. Of the
+three gaps named in section 7, two closed in code, on 28 and 29 November 2026,
+and one stands open. None of the three closes by being deployed.
 
 What is here:
 
@@ -332,7 +336,7 @@ example until 29.11.2026, when it was closed in the code instead.
 | The nine agents, read-only enforcement | `docs/L5_MANAGED_AGENTS.md` |
 | Anti-collusion integration | `docs/MACI_ENGINEER_PACKAGE.md` |
 | Compiling and deploying the circuits | `circuits/COMPILE.md` |
-
+| What is deployed, where, and what the deployment does not show | `DEPLOYMENTS.md` |
 ---
 
 *THE MIRROR REFLECTS • THE NOTARY BEARS WITNESS • THE MATRIX MEASURES*
