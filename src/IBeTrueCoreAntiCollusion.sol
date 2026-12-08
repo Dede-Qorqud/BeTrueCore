@@ -114,8 +114,11 @@ interface IBeTrueCoreAntiCollusion {
     ///      ACTIVE, finalizePoll writes FINALIZED. PENDING and LOCKED are
     ///      derived from the declared window by getPollState — they are how a
     ///      stored ACTIVE reads before start_time and after end_time.
-    ///      Reordering the members is free while nothing is deployed; once a
-    ///      contract holds stored values it would not be.
+    ///      Reordering the members was free while nothing was deployed. Since
+    ///      8.12.2026 a Poll is on OP Sepolia with stored values behind it, so
+    ///      reordering now invalidates them. That installation is disposable,
+    ///      see DEPLOYMENTS.md, so the cost today is one redeployment and the
+    ///      cost once a community is behind it would be a migration.
     enum PollState {
         PENDING,    // opened, declared window has not started yet
         ACTIVE,     // inside the window, accepting joins and messages
