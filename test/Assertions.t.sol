@@ -269,6 +269,9 @@ contract AssertionsTest is Test, RegistrationFixtures {
         core.register(IDENTITY_1, _registrationProof1());
 
         vm.prank(coordinator);
+        core.commitRegistrationsToTree(0);
+
+        vm.prank(coordinator);
         uint256 session_id = core.openSession(keccak256("dilemma"), DURATION);
 
         vm.prank(outsider);
@@ -277,6 +280,53 @@ contract AssertionsTest is Test, RegistrationFixtures {
         IBeTrueCore.Session memory s = core.getSession(session_id);
         assertEq(s.roster_count, 1, "the roster does not grow once the session is open");
         assertEq(core.getParticipantCount(), 2, "the registry does grow");
+    }
+
+    /// Registration stays open while a session runs, and only queues. The tree
+    /// is not written until the session is finalized, so nothing can move the
+    /// roster under it.
+    function test_the_tree_is_not_written_while_a_session_is_open() public {
+        vm.prank(outsider);
+        core.register(IDENTITY_1, _registrationProof1());
+
+        vm.prank(coordinator);
+        core.commitRegistrationsToTree(0);
+
+        vm.prank(coordinator);
+        core.openSession(keccak256("dilemma"), DURATION);
+
+        vm.prank(outsider);
+        core.register(IDENTITY_2, _registrationProof2());
+        assertEq(core.pendingTreeRegistrations(), 1, "the second registration waits in the queue");
+
+        vm.prank(coordinator);
+        vm.expectRevert("A session is open");
+        core.commitRegistrationsToTree(0);
+
+        assertEq(tree.size(), 1, "and the tree holds only the first");
+        assertEq(core.pendingTreeRegistrations(), 1, "the queue did not move");
+    }
+
+    /// The figures a session opens with come from the tree. Someone registered
+    /// but not yet written in is not in them, in people or in weight, and is in
+    /// the next session's.
+    function test_someone_still_in_the_queue_is_not_in_the_roster() public {
+        vm.prank(outsider);
+        core.register(IDENTITY_1, _registrationProof1());
+
+        vm.prank(coordinator);
+        core.commitRegistrationsToTree(0);
+
+        vm.prank(outsider);
+        core.register(IDENTITY_2, _registrationProof2());
+
+        vm.prank(coordinator);
+        uint256 session_id = core.openSession(keccak256("dilemma"), DURATION);
+
+        IBeTrueCore.Session memory s = core.getSession(session_id);
+        assertEq(s.roster_count, 1, "one person is in the tree");
+        assertEq(s.roster_weight, engine.VWU_BASE(), "and one person's weight with them");
+        assertEq(core.getParticipantCount(), 2, "two are registered");
     }
 
     /// A session cannot open at all while the composition tree is not wired.
@@ -738,6 +788,12 @@ contract AssertionsTest is Test, RegistrationFixtures {
     {
         vm.prank(outsider);
         core.register(IDENTITY_1, _registrationProof1());
+
+        // Written into the tree before the session opens: a session's roster
+        // is what the tree holds, and a registration still in the queue is not
+        // in it.
+        vm.prank(coordinator);
+        core.commitRegistrationsToTree(0);
 
         vm.prank(coordinator);
         session_id = core.openSession(keccak256("dilemma"), DURATION);
