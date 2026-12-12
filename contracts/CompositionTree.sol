@@ -88,8 +88,10 @@ pragma solidity ^0.8.24;
  * ─────────────────────────────────────────────────────────────────────────────
  * WHAT THIS CONTRACT PUBLISHES, READ AGAINST ITS NEIGHBOURS (audit lens B4)
  *
- *   root and nextIndex are public, and nextIndex is the size of the community.
- *   That figure is published by design. LeavesInserted carries how many leaves
+ *   root, nextIndex and removedCount are public. The size of the community is
+ *   size(), which is nextIndex less removedCount: people in the tree now.
+ *   nextIndex alone is how many places have been written, and a place spent by
+ *   someone who left is not freed. That figure is published by design. LeavesInserted carries how many leaves
  *   a day brought, so the series of those events is the community's growth
  *   curve, day by day. LeafRemoved carries that someone left and when. Neither
  *   event names anyone, and no call here carries a participant's address.
@@ -137,8 +139,17 @@ contract CompositionTree {
     /// @notice Current root of the composition.
     uint256 public root;
 
-    /// @notice Number of leaves inserted so far — the size of the community.
+    /// @notice Number of places written so far. The boundary of writing, and
+    ///         the arithmetic insertion runs on. Not the size of the community:
+    ///         see size().
     uint256 public nextIndex;
+
+    /// @notice Number of leaves zeroed so far, one for each person who left.
+    /// @dev Each removal adds one and nothing subtracts, so size() cannot rise
+    ///      from a removal. A place is zeroed once: removeLeaf refuses a zero
+    ///      leaf, which is what keeps a second removal of the same place from
+    ///      being counted as a second departure.
+    uint256 public removedCount;
 
     /// @dev The left child awaiting a right sibling, per level, on the frontier.
     uint256[20] internal filledSubtrees;
@@ -196,6 +207,11 @@ contract CompositionTree {
     error EmptyBatch();
     error TreeFull();
     error LeafOutOfField(uint256 leaf);
+    /// @dev Zero is how this tree writes an empty place, so a zero leaf is
+    ///      refused at both doors: inserted, it would count as a person it
+    ///      cannot be told from the lack of, and removed, it would count a
+    ///      departure that never took place.
+    error LeafIsZero();
     error IndexNotWritten(uint256 leaf_index);
     error PathDoesNotMatchRoot();
     error ZeroAddress();
@@ -252,6 +268,7 @@ contract CompositionTree {
         uint256[] memory cur = new uint256[](n);
         for (uint256 i = 0; i < n; i++) {
             if (leaves[i] >= SNARK_SCALAR_FIELD) revert LeafOutOfField(leaves[i]);
+            if (leaves[i] == 0) revert LeafIsZero();
             cur[i] = leaves[i];
         }
 
@@ -331,6 +348,7 @@ contract CompositionTree {
         uint256[20] calldata siblings
     ) external onlyRegistrar {
         if (leaf_index >= nextIndex) revert IndexNotWritten(leaf_index);
+        if (leaf == 0) revert LeafIsZero();
 
         // Check the path against the root that stands now.
         uint256 cur = leaf;
@@ -363,6 +381,7 @@ contract CompositionTree {
         }
 
         root = cur;
+        removedCount++;
 
         emit LeafRemoved(leaf_index, root);
     }
@@ -374,16 +393,21 @@ contract CompositionTree {
     /// @notice The root a session takes as its snapshot at opening.
     /// @dev openSession keeps the value it reads here for ever, and proofs for
     ///      that session are checked against the kept value rather than against
-    ///      this one. That is what lets the tree go on growing while a session
-    ///      runs, and it is why registration no longer has to be frozen for the
-    ///      duration of a session.
+    ///      this one. So a session never reads a root that moved after it
+    ///      opened. Entry and exit are written between sessions, never during
+    ///      one: BeTrueCoreCore refuses a write to this tree while a session is
+    ///      open. Registration itself is not frozen, it only waits in the queue.
     function currentRoot() external view returns (uint256) {
         return root;
     }
 
-    /// @notice How many people are in the community.
-    /// @dev A reading, not a norm — see the header.
+    /// @notice How many people are in the community now.
+    /// @dev A reading, not a norm — see the header. Places written less places
+    ///      zeroed, so a person who left is no longer counted, while the place
+    ///      they held stays spent and nextIndex does not move back. It can
+    ///      neither exceed nextIndex nor fall below zero: a place is zeroed
+    ///      only after it was written, and only once.
     function size() external view returns (uint256) {
-        return nextIndex;
+        return nextIndex - removedCount;
     }
 }
