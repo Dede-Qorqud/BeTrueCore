@@ -542,7 +542,9 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
         core.finalizeSession(session_id, r, _noReport(), _noReport());
     }
 
-    /// @dev Helper: register two participants and open a session over them.
+    /// @dev Helper: register two participants, write them into the tree, and
+    ///      open a session over them. A session's roster is what the tree
+    ///      holds, so the queue is written in before it opens.
     function _sessionOverTwo() internal returns (uint256 session_id) {
         bytes memory zk_proof = _registrationProof1();
 
@@ -550,6 +552,9 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
         core.register(IDENTITY_1, zk_proof);
         vm.prank(participant2);
         core.register(IDENTITY_2, _registrationProof2());
+
+        vm.prank(coordinator);
+        core.commitRegistrationsToTree(0);
 
         vm.prank(coordinator);
         session_id = core.openSession(keccak256("Test dilemma"), 3600);
@@ -644,6 +649,9 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
         core.register(IDENTITY_1, zk_proof);
 
         vm.prank(coordinator);
+        core.commitRegistrationsToTree(0);
+
+        vm.prank(coordinator);
         uint256 session_id = core.openSession(keccak256("Test dilemma"), 3600);
 
         // A registration arriving while the session is open belongs to the
@@ -665,6 +673,9 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
 
         vm.prank(participant);
         core.register(IDENTITY_1, zk_proof);
+
+        vm.prank(coordinator);
+        core.commitRegistrationsToTree(0);
 
         vm.prank(coordinator);
         uint256 session_id = core.openSession(keccak256("Test dilemma"), 3600);
