@@ -280,7 +280,8 @@ contract CompositionTreeTest is Test {
 
     /// Exit zeroes the leaf in place and the root moves to what a third party
     /// recomputes from the same leaves with that one zeroed. The place is not
-    /// reused: size does not fall.
+    /// reused: nextIndex does not fall. The person is no longer counted: size
+    /// does, because size is people now in the tree and not places written.
     function test_removing_a_leaf_zeroes_it_and_moves_the_root() public {
         _insert(1, 18);
         assertEq(tree.currentRoot(), ROOT_AFTER_C, "the tree before the removal");
@@ -289,7 +290,9 @@ contract CompositionTreeTest is Test {
         tree.removeLeaf(3, 4, _pathForIndex3());
 
         assertEq(tree.currentRoot(), ROOT_AFTER_REMOVAL, "root after the removal");
-        assertEq(tree.size(), 18, "the place is spent, not freed");
+        assertEq(tree.size(), 17, "one person fewer in the community");
+        assertEq(tree.nextIndex(), 18, "the place is spent, not freed");
+        assertEq(tree.removedCount(), 1, "and the departure is counted");
     }
 
     /// A removal must leave a tree that still grows correctly, which is the
@@ -337,6 +340,86 @@ contract CompositionTreeTest is Test {
         vm.expectRevert(abi.encodeWithSelector(CompositionTree.IndexNotWritten.selector, uint256(50)));
         tree.removeLeaf(50, 1, _pathForIndex3());
     }
+
+    /// Size is people now, nextIndex is places written, and the two part ways
+    /// at the first departure and stay parted. New entrants take new places,
+    /// never a freed one, so the gap between them is the number who left.
+    function test_size_is_people_now_and_nextIndex_is_places_written() public {
+        _insert(1, 18);
+        assertEq(tree.size(), 18, "eighteen in");
+        assertEq(tree.nextIndex(), 18, "eighteen places written");
+
+        vm.prank(registrar);
+        tree.removeLeaf(3, 4, _pathForIndex3());
+
+        _insert(19, 21);
+        assertEq(tree.size(), 20, "twenty-one entered and one left");
+        assertEq(tree.nextIndex(), 21, "twenty-one places written");
+        assertEq(tree.removedCount(), 1, "one departure");
+    }
+
+    /// A place is zeroed once. Zero is how this tree writes an empty place, so
+    /// a removal naming a zero leaf is refused before the path is looked at,
+    /// and the departure is not counted a second time.
+    function test_a_place_cannot_be_removed_twice() public {
+        _insert(1, 18);
+        vm.prank(registrar);
+        tree.removeLeaf(3, 4, _pathForIndex3());
+
+        vm.prank(registrar);
+        vm.expectRevert(CompositionTree.LeafIsZero.selector);
+        tree.removeLeaf(3, 0, _pathForIndex3());
+
+        vm.prank(registrar);
+        vm.expectRevert(CompositionTree.PathDoesNotMatchRoot.selector);
+        tree.removeLeaf(3, 4, _pathForIndex3());
+
+        assertEq(tree.size(), 17, "still seventeen");
+        assertEq(tree.removedCount(), 1, "and one departure, not two");
+        assertEq(tree.currentRoot(), ROOT_AFTER_REMOVAL, "the root did not move again");
+    }
+
+    /// The same door from the other side: a zero leaf cannot be written in as
+    /// if it were a person.
+    function test_a_zero_leaf_is_refused_on_insertion() public {
+        uint256[] memory bad = new uint256[](2);
+        bad[0] = 1;
+        bad[1] = 0;
+
+        vm.prank(registrar);
+        vm.expectRevert(CompositionTree.LeafIsZero.selector);
+        tree.insertBatch(bad);
+
+        assertEq(tree.size(), 0, "the whole batch was refused, not part of it");
+    }
+
+    /// The promise of the preprint, section 5.8: the proof that the root
+    /// changed covers a removal as well as an insertion. A reader holding the
+    /// log alone replays it in order, writing each batch in and zeroing each
+    /// place a removal names, and arrives at the root the tree holds.
+    function test_the_log_carries_the_removal_and_a_reader_rebuilds_the_root() public {
+        vm.recordLogs();
+
+        _insert(1, 18);
+        vm.prank(registrar);
+        tree.removeLeaf(3, 4, _pathForIndex3());
+
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bytes32 inserted = keccak256("LeavesInserted(uint256,uint256,uint256,uint256[])");
+        bytes32 removed  = keccak256("LeafRemoved(uint256,uint256)");
+
+        uint256[] memory seen = new uint256[](18);
+        uint256 k;
+        uint256 lastRoot;
+
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics[0] == inserted) {
+                (, , uint256 batch_root, uint256[] memory leaves) =
+                    abi.decode(logs[i].data, (uint256, uint256, uint256, uint256[]));
+                for (uint256 j = 0; j < leaves.length; j++) {
+                    seen[k] = leaves[j];
+                    k++;
+                }
 
     // ─────────────────────────────────────────────────────────────
     // WHO MAY WRITE, AND WHAT IS REFUSED
