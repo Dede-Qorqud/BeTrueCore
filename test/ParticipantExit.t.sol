@@ -392,6 +392,61 @@ contract ParticipantExitTest is ExitHarness {
         assertEq(core.getParticipantCount(), 2, "nobody left during the session");
     }
 
+    /// A session ends for the tree when it is credited, not when it is
+    /// finalized. Between the two the queue stays closed, so a leaver cannot
+    /// be written out of a roster that is still owed its credit. Once the
+    /// credit is in, the same exit goes through.
+    function test_the_tree_stays_closed_until_the_session_is_credited() public {
+        _enterBoth();
+        _wire();
+        uint256 session_id = _open();
+        _ask(IDENTITY_1);
+        _finalizeOnly(session_id);
+
+        vm.prank(coordinator);
+        vm.expectRevert("A session is open");
+        core.commitQueueToTree(0, _marked(1));
+
+        vm.prank(coordinator);
+        vm.expectRevert("A session is open");
+        core.commitRegistrationsToTree(0);
+
+        assertEq(tree.size(), 2, "the tree held its roster after the finalize");
+
+        vm.prank(coordinator);
+        core.applySessionParticipation(session_id, _bothAsRoster(), new int256[](2));
+
+        vm.prank(coordinator);
+        core.commitQueueToTree(0, _marked(1));
+
+        assertEq(tree.size(), 1, "the exit was written once the session was credited");
+        assertEq(core.getParticipantCount(), 1, "the core counts one");
+    }
+
+    /// Someone who asked to leave is still owed the credit of the session
+    /// they were in. The list has to cover the roster the session opened
+    /// with, and it can, because nobody is written out before the credit.
+    function test_the_leaver_is_credited_with_the_rest_of_the_session() public {
+        _enterBoth();
+        _wire();
+        uint256 session_id = _open();
+        _ask(IDENTITY_1);
+        _finalizeOnly(session_id);
+
+        bytes32[] memory only_second = new bytes32[](1);
+        only_second[0] = IDENTITY_2;
+
+        vm.prank(coordinator);
+        vm.expectRevert("List does not cover the roster");
+        core.applySessionParticipation(session_id, only_second, new int256[](1));
+
+        vm.prank(coordinator);
+        core.applySessionParticipation(session_id, _bothAsRoster(), new int256[](2));
+
+        assertEq(core.getParticipantCount(), 2, "nobody left before the credit");
+    }
+
+    // ── what holds after the exit is written ─────────────────────────────
 
     /// The whole way: in, a session, a request, the end of the session, the
     /// write, and the next session without them. The three numbers agree.
