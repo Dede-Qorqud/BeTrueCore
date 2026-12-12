@@ -66,11 +66,28 @@ interface IRegistrationVerifier {
 /// @notice The community's composition tree, declared here rather than imported
 /// @dev Same reason as IRegistrationVerifier above: contracts/ and src/ are two
 ///      Foundry profiles, and src/ does not reach across into contracts/. Only
-///      the two calls this contract makes are declared.
+///      the calls this contract makes are declared.
 interface ICompositionTree {
     function currentRoot() external view returns (uint256);
     function registrar()   external view returns (address);
+    function nextIndex()   external view returns (uint256);
+    function size()        external view returns (uint256);
     function insertBatch(uint256[] calldata leaves) external;
+    function removeLeaf(
+        uint256 leaf_index,
+        uint256 leaf,
+        uint256[20] calldata siblings
+    ) external;
+}
+
+/// @notice The check of the right to leave
+/// @dev A named place, not a finished piece. The right to leave is a proof of
+///      knowledge of what the leaf was made from, and what that is depends on
+///      the community mark, which is not settled. So this contract takes the
+///      leaf as one opaque number, passes it here and reads nothing out of it.
+///      Until a verifier is wired, nobody can put an exit in the queue.
+interface IExitVerifier {
+    function verifyExit(uint256 leaf, bytes calldata proof) external view returns (bool);
 }
 
 contract BeTrueCoreCore is IBeTrueCore {
@@ -135,12 +152,15 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      published address is the thing a reader checks. Audit lens B8.
     ICompositionTree public compositionTree;
 
-    /// @notice Every registered commitment, in the order it was registered
-    /// @dev The queue the tree is filled from, and the reason the coordinator
-    ///      cannot choose WHO enters the composition — only WHEN. register()
-    ///      appends here and nothing else writes to it; the tree is filled from
-    ///      the front, in order, so an entry cannot be stepped over: skipping it
-    ///      would leave it first in line for the next call.
+    /// @notice The one queue the tree is written from: entries and exits, in
+    ///         the order they were asked for
+    /// @dev The reason the coordinator cannot choose WHO enters the composition
+    ///      or who leaves it, only WHEN. register() appends an entry and
+    ///      requestExit() appends an exit, and nothing else writes here; the
+    ///      tree is written from the front, in order, so a place cannot be
+    ///      stepped over: skipping it would leave it first in line for the next
+    ///      call. Whether a place is an entry or an exit is the flag kept in
+    ///      queueIsExit. One queue and one flag, not two queues.
     ///
     ///      This publishes no commitment that was not already public. Each one
     ///      arrives as an argument of register(), visible on the network before
@@ -154,6 +174,31 @@ contract BeTrueCoreCore is IBeTrueCore {
     /// @dev The head of the queue. Everything below this index is in the tree,
     ///      everything from it up is waiting, and it only ever moves forward.
     uint256 private committedToTree;
+
+    /// @notice Which places of the queue are exits; every other place is an entry
+    mapping(uint256 => bool) private queueIsExit;
+
+    /// @notice Where a commitment sits in the tree, plus one. Zero while it is
+    ///         not in the tree.
+    /// @dev Set when the commitment is written in and never cleared: a place
+    ///      that was zeroed is spent, not freed. Nobody supplies an index, so
+    ///      nobody can aim an exit at another person's place. The core reads no
+    ///      part of the leaf to find it: the commitment is the key as it stands.
+    mapping(bytes32 => uint256) private treeIndexPlusOne;
+
+    /// @notice An exit for this commitment is in the queue or already done
+    mapping(bytes32 => bool) private exitQueued;
+
+    /// @notice This commitment's leaf has been zeroed. It does not come back.
+    /// @dev The record in `participants` stays, so register() answers "Already
+    ///      registered" to the same commitment, and the weight engine, which
+    ///      has no exit, would refuse it too.
+    mapping(bytes32 => bool) private exited;
+
+    /// @notice The check of the right to leave, wired once
+    /// @dev See IExitVerifier. Zero until wired, and while it is zero an exit
+    ///      cannot enter the queue.
+    IExitVerifier public exitVerifier;
 
     /// @notice Anti-collusion coordinator address (only can finalize sessions)
     address public maciCoordinator;
@@ -206,14 +251,17 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      It is no longer unrelated to the tree, either. Every call counted
     ///      here pushes its commitment into the queue from which
     ///      contracts/CompositionTree.sol is fed, in that order, so this
-    ///      counter and the tree differ by pendingTreeRegistrations() — the
-    ///      part of the queue not yet committed — and by nothing else. What a
-    ///      session proves membership against is neither of the two but
-    ///      roster_root, the root it snapshotted when it opened.
+    ///      counter and the tree differ by the entries still waiting in the
+    ///      queue and by nothing else. It falls by one when a leaf is zeroed for
+    ///      a person who left, so once the queue is empty it equals the tree's
+    ///      own size(). What a session proves membership against is neither of
+    ///      the two but roster_root, the root it snapshotted when it opened.
+    ///      The roster of a session is taken from the tree, not from this
+    ///      counter: someone registered but not yet written in is not in it.
     uint256 private participantCount;
 
-    /// @notice Σ VWU of every registered participant, kept in step with the
-    ///         engine — aggregate only
+    /// @notice Σ VWU of the people now in the composition tree, kept in step
+    ///         with the engine — aggregate only
     /// @dev Why it is here and not in VWUEngine. A session fixes its roster
     ///      when it opens, and the silent row of the Panorama is that roster
     ///      less the two sides, so the roster has to be a figure the contract
@@ -228,6 +276,11 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      session already add up to it, and the registration count is
     ///      emitted on every registration. What it adds is a fixed point to
     ///      check a result against.
+    ///      It moves when the tree moves, not when register() is called: it
+    ///      grows by a person's weight when their commitment is written into
+    ///      the tree and falls by that weight when their leaf is zeroed. A
+    ///      registration still waiting in the queue is not in it, which is what
+    ///      keeps it in step with the count a session takes from the tree.
     uint256 private rosterWeightTotal;
 
     // ─────────────────────────────────────────────────────────────
@@ -396,76 +449,221 @@ contract BeTrueCoreCore is IBeTrueCore {
         emit CompositionTreeSet(_compositionTree);
     }
 
-    /// @notice A batch of registrations was written into the composition tree
-    /// @dev count is the size of this batch, committed the running total. No
-    ///      field names a participant — but the call that emits this carries
-    ///      the leaves themselves in its arguments, and those are the same
-    ///      commitments register() already published one by one. What this
-    ///      pair adds is the shape of the queue over time. Audit lens B4.
+    /// @notice Queue items were written into the composition tree
+    /// @dev count is the size of this batch in queue places, entries and exits
+    ///      together, committed the running total. No field names a
+    ///      participant, but the call that emits this carries the leaves of the
+    ///      entries in its arguments, and those are the same commitments
+    ///      register() already published one by one. What this pair adds is the
+    ///      shape of the queue over time. Audit lens B4.
     event RegistrationsCommitted(uint256 count, uint256 committed);
 
-    /// @notice Write waiting registrations into the composition tree, in order
-    /// @dev THE COORDINATOR DECIDES WHEN, NEVER WHO. That is the whole design
-    ///      of this function, and it is enforced rather than promised. The
-    ///      caller hands over no list: the leaves are taken from
-    ///      registeredCommitments, from the front, in the order they were
-    ///      registered. An entry cannot be passed over, because passing over it
-    ///      would leave it first in line for the next call. max_leaves bounds
-    ///      how many go in at once; it cannot choose which.
+    /// @notice An exit was put in the queue
+    /// @dev Carries the place in the queue and nothing else. The place is
+    ///      already readable from the queue's own length. Whose exit it is
+    ///      becomes visible only when the leaf is zeroed, and the tree's
+    ///      LeafRemoved names a place, not a person.
+    event ExitQueued(uint256 queue_position);
+
+    /// @notice A leaf was zeroed for a person who left; the count after it
+    /// @dev The mirror of RegistryGrew. It publishes the new count, which the
+    ///      tree's size() also gives.
+    event RegistryShrank(uint256 participant_count);
+
+    /// @notice The check of the right to leave was wired
+    event ExitVerifierSet(address exit_verifier);
+
+    /// @notice Wire the check of the right to leave. Once, and never again.
+    /// @dev Until it is wired no exit can enter the queue. The verifier is the
+    ///      named place for the right to leave; see IExitVerifier.
+    function setExitVerifier(address _exitVerifier) external onlyCoordinator {
+        require(address(exitVerifier) == address(0), "Exit verifier already set");
+        require(_exitVerifier != address(0), "Exit verifier required");
+
+        exitVerifier = IExitVerifier(_exitVerifier);
+
+        emit ExitVerifierSet(_exitVerifier);
+    }
+
+    /// @notice Put an exit in the queue. The leaver does it, nobody else.
+    /// @dev The leaf is one opaque number. This function looks up the person
+    ///      by it as a key and hands it, with the proof, to the verifier. It
+    ///      does not read, split or rebuild what the leaf was made from.
     ///
-    ///      Why the role holds even that much. Not for authority — for the
-    ///      entrant. The tree is to be written on a cadence with whatever has
-    ///      accumulated, because a call per entrant hands an observer the entry
-    ///      of one person standing alone; the reasoning is at the head of
-    ///      contracts/CompositionTree.sol. If anyone could call this, a
-    ///      stranger would empty the queue after every single registration and
-    ///      every batch would be a batch of one. The restriction protects the
-    ///      person entering; it does not hold a power over them.
+    ///      Asking is allowed at any time, including while a session is open:
+    ///      it only queues. The leaf is zeroed when the coordinator next writes
+    ///      the queue into the tree, and that cannot happen while a session is
+    ///      open. The person stays in the session that is open when they ask
+    ///      and is out from the next one.
     ///
-    ///      What this means for Trial 3. Nothing here needs rewriting when the
-    ///      role passes to a contract the community drives: a timing decision
-    ///      is one a protocol can make by a rule — once a day, say — where a
-    ///      choice of persons is one it could have no basis for. The role and
-    ///      its three trials are stated once, at the coordinator field in
-    ///      Poll.sol.
-    ///
-    ///      Ordering of the body: the head moves before the tree is called, so
-    ///      a tree that re-entered this contract would find the queue already
-    ///      advanced and nothing left to take twice.
-    /// @param max_leaves The most leaves to write now; 0 means all that wait
-    /// @return count How many were written
-    function commitRegistrationsToTree(uint256 max_leaves)
+    ///      Only a person already in the tree can ask. That keeps an exit from
+    ///      depending on an entry that has not been written yet.
+    /// @param leaf The leaf to zero, the commitment as a number
+    /// @param right_proof The proof of the right to leave, for the verifier
+    function requestExit(uint256 leaf, bytes calldata right_proof) external {
+        require(address(exitVerifier) != address(0), "Exit right not wired");
+
+        bytes32 commitment = bytes32(leaf);
+        require(treeIndexPlusOne[commitment] != 0, "Not in the tree");
+        require(!exitQueued[commitment], "Exit already requested");
+        require(
+            exitVerifier.verifyExit(leaf, right_proof),
+            "Invalid exit proof"
+        );
+
+        exitQueued[commitment] = true;
+
+        queueIsExit[registeredCommitments.length] = true;
+        registeredCommitments.push(commitment);
+
+        emit ExitQueued(registeredCommitments.length - 1);
+    }
+
+    /// @notice Write the waiting queue into the composition tree, in order,
+    ///         when it holds no exit
+    /// @dev The call the community has always had. If the next places in the
+    ///      queue include an exit, it reverts with "Exit path missing": an exit
+    ///      needs the path of its leaf, and this call carries none. Use
+    ///      commitQueueToTree for that.
+    /// @param max_items The most queue places to write now; 0 means all that wait
+    /// @return count How many places were written
+    function commitRegistrationsToTree(uint256 max_items)
         external
         onlyCoordinator
         returns (uint256 count)
     {
+        return _commitQueue(max_items, new uint256[20][](0));
+    }
+
+    /// @notice Write the waiting queue into the composition tree, in order,
+    ///         entries and exits together
+    /// @dev THE COORDINATOR DECIDES WHEN, NEVER WHO. Neither the entries nor the
+    ///      exits are chosen by the caller. The places are taken from the front
+    ///      of the queue in the order they were asked for. max_items bounds how
+    ///      many go in at once and cannot choose which.
+    ///
+    ///      Why the role holds even that much. Not for authority: for the
+    ///      person entering and the person leaving. The tree is written on a
+    ///      cadence with whatever has accumulated, because a call per entrant
+    ///      hands an observer the entry of one person standing alone, and a
+    ///      call per leaver the exit of one. The reasoning is at the head of
+    ///      contracts/CompositionTree.sol. If anyone could call this, a
+    ///      stranger would empty the queue after every single request.
+    ///
+    ///      WHEN IT MAY HAPPEN. Never while a session is open and not yet
+    ///      finalized. Entry and exit are written in between sessions, so the
+    ///      roster of a session is fixed when it opens and cannot move under
+    ///      it. register() and requestExit() stay open at any time. They only
+    ///      queue.
+    ///
+    ///      THE PATHS. Each exit in the batch needs the Merkle path of its
+    ///      leaf, and the path depends on the tree at the moment the exit is
+    ///      reached: every entry and every exit before it in the same batch
+    ///      has already been written. So the caller computes each path against
+    ///      the tree as it will stand at that point, and gives them in the
+    ///      order the exits come in the queue. The path chooses nothing. The
+    ///      tree checks it against its own root and refuses a path that does
+    ///      not fit, so a wrong path costs the call, not the roster.
+    ///
+    ///      Ordering of the body: the head moves before the tree is called, so
+    ///      a tree that re-entered this contract would find the queue already
+    ///      advanced and nothing left to take twice.
+    /// @param max_items The most queue places to write now; 0 means all that wait
+    /// @param exit_paths The Merkle path of each exit's leaf, in queue order
+    /// @return count How many places were written
+    function commitQueueToTree(uint256 max_items, uint256[20][] calldata exit_paths)
+        external
+        onlyCoordinator
+        returns (uint256 count)
+    {
+        return _commitQueue(max_items, exit_paths);
+    }
+
+    function _commitQueue(uint256 max_items, uint256[20][] memory exit_paths)
+        internal
+        returns (uint256 count)
+    {
         require(address(compositionTree) != address(0), "Composition tree not set");
+        require(!_sessionInProgress(), "A session is open");
 
         uint256 start   = committedToTree;
         uint256 pending = registeredCommitments.length - start;
         require(pending > 0, "Nothing waiting for the tree");
 
-        count = (max_leaves == 0 || max_leaves > pending) ? pending : max_leaves;
-
-        uint256[] memory leaves = new uint256[](count);
-        for (uint256 i = 0; i < count; i++) {
-            leaves[i] = uint256(registeredCommitments[start + i]);
-        }
+        count = (max_items == 0 || max_items > pending) ? pending : max_items;
 
         committedToTree = start + count;
 
-        compositionTree.insertBatch(leaves);
+        uint256 used;
+        uint256 i;
+        while (i < count) {
+            if (queueIsExit[start + i]) {
+                require(used < exit_paths.length, "Exit path missing");
+                _extinguish(registeredCommitments[start + i], exit_paths[used]);
+                used++;
+                i++;
+            } else {
+                uint256 j = i;
+                while (j < count && !queueIsExit[start + j]) j++;
+                _enter(start + i, j - i);
+                i = j;
+            }
+        }
+        require(used == exit_paths.length, "Paths do not match the exits");
 
         emit RegistrationsCommitted(count, committedToTree);
     }
 
-    /// @notice How many registrations are waiting to be written into the tree
-    /// @dev Read against its neighbours, as every published figure here is.
-    ///      getParticipantCount() less this is the number already in the tree,
-    ///      which the tree itself also reports. Neither says who. A figure that
-    ///      stays above zero for a long while says the tree is not being
-    ///      written, which is the thing a reader should be able to see.
-    ///      Audit lens B4.
+    /// @dev Write a run of entries into the tree and count their weight in.
+    ///      The place each lands on is read from the tree before the write, so
+    ///      it is the tree's own answer and nobody's claim.
+    function _enter(uint256 from, uint256 n) internal {
+        uint256 first = compositionTree.nextIndex();
+        uint256[] memory leaves = new uint256[](n);
+        uint256 added;
+
+        for (uint256 k = 0; k < n; k++) {
+            bytes32 commitment = registeredCommitments[from + k];
+            leaves[k] = uint256(commitment);
+            treeIndexPlusOne[commitment] = first + k + 1;
+            added += participants[commitment].vwu;
+        }
+
+        rosterWeightTotal += added;
+
+        compositionTree.insertBatch(leaves);
+    }
+
+    /// @dev Zero the leaf of a person who left and take their weight out of
+    ///      the sum. The weight is erased with the leaf. The record stays, so
+    ///      the same commitment cannot register again.
+    function _extinguish(bytes32 commitment, uint256[20] memory siblings) internal {
+        uint256 index  = treeIndexPlusOne[commitment] - 1;
+        uint256 weight = participants[commitment].vwu;
+
+        exited[commitment] = true;
+        participants[commitment].vwu = 0;
+
+        participantCount--;
+        rosterWeightTotal -= weight;
+
+        compositionTree.removeLeaf(index, uint256(commitment), siblings);
+
+        emit RegistryShrank(participantCount);
+    }
+
+    /// @dev True from the moment a session opens until it is finalized
+    function _sessionInProgress() internal view returns (bool) {
+        return sessionCounter != 0 && !sessions[sessionCounter].finalized;
+    }
+
+    /// @notice How many queue places are waiting to be written into the tree
+    /// @dev Entries and exits together. Read against its neighbours, as every
+    ///      published figure here is: getParticipantCount() less the entries
+    ///      among these is the number in the tree, which the tree itself also
+    ///      reports. Neither says who. A figure that stays above zero for a
+    ///      long while says the tree is not being written, which is the thing a
+    ///      reader should be able to see. Audit lens B4.
     function pendingTreeRegistrations() external view returns (uint256) {
         return registeredCommitments.length - committedToTree;
     }
@@ -474,9 +672,12 @@ contract BeTrueCoreCore is IBeTrueCore {
     /// @dev What this is for. A membership proof for a session must verify
     ///      against the root that session snapshotted, not against whatever
     ///      the tree holds by the time the proof arrives. The registry reads
-    ///      this to know which root that is, which is what lets the tree go
-    ///      on growing while a session runs — registration need not be frozen
-    ///      for the duration of one.
+    ///      this to know which root that is. Registration and exit requests stay
+    ///      open while a session runs, but they only queue: the tree is not
+    ///      written until the session is finalized, so the root cannot move
+    ///      under a running session. The snapshot is kept all the same, and a
+    ///      proof is checked against it and never against the tree's current
+    ///      root.
     ///
     ///      Why a getter of its own, when getSession already returns the
     ///      field. A contract in contracts/ cannot read the Session struct
@@ -679,10 +880,11 @@ contract BeTrueCoreCore is IBeTrueCore {
         });
 
         participantCount++;
-        rosterWeightTotal += base;
 
-        // Into the queue, at the back. Nothing else writes here, and nothing
-        // removes from it — see the note at registeredCommitments.
+        // Into the queue, at the back, as an entry. The weight is counted into
+        // the roster sum when the commitment is written into the tree, not
+        // here: a person waiting in the queue is not in any session's roster.
+        // Nothing removes from the queue — see the note at registeredCommitments.
         registeredCommitments.push(identity_commitment);
 
         emit RegistryGrew(participantCount);
@@ -784,14 +986,18 @@ contract BeTrueCoreCore is IBeTrueCore {
             dilemma_hash: dilemma_hash,
             start_time:   block.timestamp,
             end_time:     block.timestamp + duration_seconds,
-            // The roster is taken here and never moves again. Whoever
-            // registers while this session is open is registered, and joins
-            // from the next one: this session closed its roster before they
-            // arrived. The application says so at the moment of registration
-            // rather than leaving it to be noticed — admission is confirmed
-            // when the current session ends. That is the admission rule of
-            // this architecture made visible to the participant: the set is
-            // closed before mutual observation begins.
+            // The roster is taken here and never moves again, and it is taken
+            // from the tree: the count is the tree's own size(), the weight is
+            // the sum kept for the people written into it. Whoever registers
+            // or asks to leave while this session is open is only queued. They
+            // join or go from the next session, because the tree is not
+            // written while a session is open and not finalized. The
+            // application says so at the moment of asking rather than leaving
+            // it to be noticed: entry and exit are confirmed when the current
+            // session ends. That is the admission rule of this architecture
+            // made visible to the participant: the set is closed before mutual
+            // observation begins. The figures a session opens with are the
+            // figures the Panorama accounts for.
             //
             // What this snapshot assumes, and what nothing here enforces.
             // roster_weight is the live sum at the moment of opening, and
@@ -809,13 +1015,14 @@ contract BeTrueCoreCore is IBeTrueCore {
             // guarantee of this file. Making it a guarantee needs a per-session
             // "credited" flag this contract does not keep, and that is a
             // revision rather than a correction.
-            roster_count:  participantCount,
+            roster_count:  compositionTree.size(),
             roster_weight: rosterWeightTotal,
             // The third part of the snapshot, and the one a third party checks
             // a membership proof against. Read here and kept for ever: proofs
             // for this session verify against this value and never against the
-            // tree's current root, so the tree may go on growing while the
-            // session runs. See roster_root in IBeTrueCore.sol.
+            // tree's current root. The tree is not written while this session
+            // is open, but the snapshot is kept all the same. See roster_root
+            // in IBeTrueCore.sol.
             roster_root:   compositionTree.currentRoot(),
             finalized:    false,
             // Not GREEN at opening. A session that has not been judged yet
@@ -1031,6 +1238,10 @@ contract BeTrueCoreCore is IBeTrueCore {
             participants[identity_commitment].identity_commitment != bytes32(0),
             "Participant not registered"
         );
+
+        // Someone who left is not in any roster and has no weight left to
+        // move. Crediting them would push the roster sum away from the tree.
+        require(!exited[identity_commitment], "Participant has left");
 
         // Hand the computed contribution to VWUEngine, which bounds it and
         // keeps the balance. The formula itself is not here and not there:
