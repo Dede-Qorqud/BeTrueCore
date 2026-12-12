@@ -195,6 +195,17 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      has no exit, would refuse it too.
     mapping(bytes32 => bool) private exited;
 
+    /// @notice This session's participation has been credited
+    /// @dev Set once, by applySessionParticipation, after the whole roster of
+    ///      the session has been credited. It is what ends a session for the
+    ///      purposes of the tree: a session is over when it has been finalized
+    ///      AND credited, and not before. The list a session is credited from
+    ///      must cover the roster it opened with, so nobody in that roster may
+    ///      leave until the crediting is done. Nothing outside this contract
+    ///      reads it and no getter exposes it; the event
+    ///      ParticipationApplied already announces the same fact.
+    mapping(uint256 => bool) private participationApplied;
+
     /// @notice The check of the right to leave, wired once
     /// @dev See IExitVerifier. Zero until wired, and while it is zero an exit
     ///      cannot enter the queue.
@@ -550,11 +561,13 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      contracts/CompositionTree.sol. If anyone could call this, a
     ///      stranger would empty the queue after every single request.
     ///
-    ///      WHEN IT MAY HAPPEN. Never while a session is open and not yet
-    ///      finalized. Entry and exit are written in between sessions, so the
+    ///      WHEN IT MAY HAPPEN. Never while a session is open, and a session
+    ///      is open until it has been finalized and its participation has been
+    ///      credited. Entry and exit are written in between sessions, so the
     ///      roster of a session is fixed when it opens and cannot move under
-    ///      it. register() and requestExit() stay open at any time. They only
-    ///      queue.
+    ///      it, and the list the session is credited from is the roster it
+    ///      opened with, whole. register() and requestExit() stay open at any
+    ///      time. They only queue.
     ///
     ///      THE PATHS. Each exit in the batch needs the Merkle path of its
     ///      leaf, and the path depends on the tree at the moment the exit is
@@ -652,9 +665,14 @@ contract BeTrueCoreCore is IBeTrueCore {
         emit RegistryShrank(participantCount);
     }
 
-    /// @dev True from the moment a session opens until it is finalized
+    /// @dev True from the moment a session opens until it has been finalized
+    ///      and credited. Finalizing alone does not end it: the credit list
+    ///      must still cover the roster the session opened with, and a person
+    ///      who left in between would be in that roster and could not be
+    ///      credited, which would leave the session impossible to close.
     function _sessionInProgress() internal view returns (bool) {
-        return sessionCounter != 0 && !sessions[sessionCounter].finalized;
+        return sessionCounter != 0 &&
+            !(sessions[sessionCounter].finalized && participationApplied[sessionCounter]);
     }
 
     /// @notice How many queue places are waiting to be written into the tree
@@ -674,10 +692,10 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      the tree holds by the time the proof arrives. The registry reads
     ///      this to know which root that is. Registration and exit requests stay
     ///      open while a session runs, but they only queue: the tree is not
-    ///      written until the session is finalized, so the root cannot move
-    ///      under a running session. The snapshot is kept all the same, and a
-    ///      proof is checked against it and never against the tree's current
-    ///      root.
+    ///      written until the session is finalized and credited, so the root
+    ///      cannot move under a running session. The snapshot is kept all the
+    ///      same, and a proof is checked against it and never against the
+    ///      tree's current root.
     ///
     ///      Why a getter of its own, when getSession already returns the
     ///      field. A contract in contracts/ cannot read the Session struct
@@ -991,7 +1009,8 @@ contract BeTrueCoreCore is IBeTrueCore {
             // the sum kept for the people written into it. Whoever registers
             // or asks to leave while this session is open is only queued. They
             // join or go from the next session, because the tree is not
-            // written while a session is open and not finalized. The
+            // written while a session is open, and a session stays open until
+            // it has been finalized and credited. The
             // application says so at the moment of asking rather than leaving
             // it to be noticed: entry and exit are confirmed when the current
             // session ends. That is the admission rule of this architecture
@@ -1012,9 +1031,11 @@ contract BeTrueCoreCore is IBeTrueCore {
             // the session cannot be closed at all. Sessions are therefore to
             // be run one at a time — opened only after the previous one has
             // been finalized and credited. That is an operating rule, not a
-            // guarantee of this file. Making it a guarantee needs a per-session
-            // "credited" flag this contract does not keep, and that is a
-            // revision rather than a correction.
+            // guarantee of this file. The contract now keeps a per-session
+            // "credited" flag, and uses it for one thing only: the tree is
+            // not written until it is set. Making openSession refuse while
+            // the previous session is uncredited would be a further revision,
+            // and is not made here.
             roster_count:  compositionTree.size(),
             roster_weight: rosterWeightTotal,
             // The third part of the snapshot, and the one a third party checks
@@ -1210,6 +1231,10 @@ contract BeTrueCoreCore is IBeTrueCore {
         for (uint256 i = 0; i < n; i++) {
             _updateParticipantVWU(identity_commitments[i], deltas[i]);
         }
+
+        // The session is over for the tree's purposes only now, with the
+        // whole roster credited. Until this line the queue cannot be written.
+        participationApplied[session_id] = true;
 
         emit ParticipationApplied(session_id, n);
     }
