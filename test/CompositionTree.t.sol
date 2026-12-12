@@ -420,6 +420,25 @@ contract CompositionTreeTest is Test {
                     seen[k] = leaves[j];
                     k++;
                 }
+                lastRoot = batch_root;
+            } else if (logs[i].topics[0] == removed) {
+                (uint256 leaf_index, uint256 removal_root) =
+                    abi.decode(logs[i].data, (uint256, uint256));
+                seen[leaf_index] = 0;
+                lastRoot = removal_root;
+            }
+        }
+
+        assertEq(k, 18, "eighteen leaves came through the log");
+        assertEq(seen[3], 0, "and the place the removal named is zero");
+        assertEq(lastRoot, tree.currentRoot(), "the log's last root is the tree's root");
+        assertEq(
+            _rootFromLeaves(seen),
+            lastRoot,
+            "and a reader replaying the log alone arrives at it"
+        );
+        assertEq(lastRoot, ROOT_AFTER_REMOVAL, "which is also what circomlibjs says");
+    }
 
     // ─────────────────────────────────────────────────────────────
     // WHO MAY WRITE, AND WHAT IS REFUSED
