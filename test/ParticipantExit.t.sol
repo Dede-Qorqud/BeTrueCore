@@ -147,11 +147,11 @@ abstract contract ExitHarness is Test, RegistrationFixtures {
         });
     }
 
-    /// @dev End a session the way the community ends one: the three rows
-    ///      account for the roster fixed at open, everyone silent, then the
-    ///      session is credited to the roster it opened with, nobody moved.
-    ///      The roster is handed in because the core keeps no list of it.
-    function _endSession(uint256 session_id, bytes32[] memory roster) internal {
+    /// @dev The first half of ending a session: the three rows account for
+    ///      the roster fixed at open, everyone silent, and the result is
+    ///      finalized. Nobody is credited yet, so for the tree the session
+    ///      is not over.
+    function _finalizeOnly(uint256 session_id) internal {
         IBeTrueCore.Session memory s = core.getSession(session_id);
 
         vm.warp(block.timestamp + DURATION + 1);
@@ -172,6 +172,13 @@ abstract contract ExitHarness is Test, RegistrationFixtures {
             _noReport(),
             _noReport()
         );
+    }
+
+    /// @dev End a session the way the community ends one: finalized, then
+    ///      credited to the roster it opened with, nobody moved. The roster
+    ///      is handed in because the core keeps no list of it.
+    function _endSession(uint256 session_id, bytes32[] memory roster) internal {
+        _finalizeOnly(session_id);
 
         vm.prank(coordinator);
         core.applySessionParticipation(session_id, roster, new int256[](roster.length));
@@ -385,7 +392,6 @@ contract ParticipantExitTest is ExitHarness {
         assertEq(core.getParticipantCount(), 2, "nobody left during the session");
     }
 
-    // ── what holds after the exit is written ─────────────────────────────
 
     /// The whole way: in, a session, a request, the end of the session, the
     /// write, and the next session without them. The three numbers agree.
