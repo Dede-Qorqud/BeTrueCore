@@ -1,0 +1,70 @@
+# Changelog of public values
+
+What a new public field, event or getter discloses beside what this repository
+already publishes. The rule that requires this file is in CLAUDE.md, section 3.
+
+Values added before the audit by lenses and during it are recorded in the lens
+journal, which is internal and is not kept in this repository. This file begins
+on 13 December 2026 and runs forward. It is not a backfill, and the absence of
+an older value from it says nothing about that value.
+
+Each entry gives the date the value was added, where it lives, what it
+publishes, and what that adds beside what is already published. Read a figure
+against its neighbours, never alone.
+
+## 12 December 2026, commit 643bcfd
+
+Three events came in with the way out of a community, in task F11 of the route.
+
+### event ExitQueued(uint256 queue_position)
+
+In `src/BeTrueCoreCore.sol`, section EVENTS.
+
+Publishes the place in the queue an exit request was put at.
+
+Adds nothing. The length of the queue can be read already, and whose request it
+is becomes visible when the leaf is zeroed, not here.
+
+### event RegistryShrank(uint256 participant_count)
+
+In `src/BeTrueCoreCore.sol`, section EVENTS.
+
+Publishes the number of participants after a leaf was zeroed.
+
+Adds no figure of its own. The tree's `size()` gives the same number, and this
+event is the mirror of `RegistryGrew`. What it has to be read against is its
+neighbour. The roster weight of two consecutive sessions falls by exactly the
+weight of the person who left, so a single exit publishes that weight
+precisely, without a name. This is a named cost, and it was named before the
+code was written: see preprint 14, sections 5.8 and 9.5. The decision to leave
+it as it stands was taken on 17 November 2026, on the ground that the figure
+carries no name.
+
+### event ExitVerifierSet(address exit_verifier)
+
+In `src/BeTrueCoreCore.sol`, section EVENTS.
+
+Publishes the address of the check on the right to leave, once, when it is
+wired.
+
+Adds nothing about people. It is a contract address, and a reader needs it to
+know what the right to leave was checked against. The check itself is a named
+place, and no circuit and no verifier have been issued for it.
+
+## 27 November 2026, task F9
+
+### event LeafRemoved(uint256 leaf_index, uint256 new_root)
+
+In `contracts/CompositionTree.sol`, section EVENTS. No code reached it until 12
+December 2026.
+
+Publishes the place of the leaf that was zeroed and the root after it.
+
+Adds a position rather than a person, and a root that can be read off the
+contract anyway. What it does add is the other half of one guarantee. A
+stranger rebuilds a root transition when the composition shrinks from this
+event, as they rebuild it when the composition grows from the announcement of a
+batch. That is why the requirements table in `docs/AUTHORITY_CHAIN.md`, section
+14, names removals beside additions. Read it beside `RegistryShrank`: two
+events about one departure, one giving the place in the tree, the other the
+count after it.
