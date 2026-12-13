@@ -56,7 +56,7 @@ These circuits fill that slot:
 | Circuit | Fills which slot |
 |---------|-----------------|
 | `NINCommitment.circom` | Produces `identity_commitment` that `BeTrueCoreCore` stores |
-| `NINIdentityProof.circom` | Runs once per voting session: proves the commitment is a leaf under the root the session opened with, and derives a session-bound nullifier. The registry holds no root of its own since 28 November 2026 — it asks the session — which is why registration is not frozen while a session runs |
+| `NINIdentityProof.circom` | Runs once per voting session: proves the commitment is a leaf under the root the session opened with, and derives a session-bound nullifier. The registry holds no root of its own since 28 November 2026 — it asks the session — so registration is not frozen while a session runs. An entry or an exit asked for during a session waits in the queue and takes effect from the next one, and the application says so at the moment of asking |
 | `NINNullifierRegistry.sol` | Replaces the bare `usedNullifiers` mapping with ZK-verified nullifier storage |
 
 ---
