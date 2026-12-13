@@ -744,6 +744,48 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
         core.applySessionParticipation(session_id, all_commitments, all_deltas);
     }
 
+    /// A session is credited once. The mark that ends a session for the tree
+    /// was set but read by nothing, so the same roster with the same deltas
+    /// could be handed in twice and every balance in it would move again.
+    /// Remove the check and the second call below goes through.
+    function test_Core_ASessionIsCreditedOnlyOnce() public {
+        uint256 session_id = _sessionOverTwo();
+        uint256 base = vwuEngine.VWU_BASE();
+        vm.warp(block.timestamp + 3601);
+
+        vm.prank(coordinator);
+        _finalize(session_id, _panorama(session_id, base));
+
+        bytes32[] memory roster = new bytes32[](2);
+        int256[]  memory deltas = new int256[](2);
+        roster[0] = IDENTITY_1;
+        roster[1] = IDENTITY_2;
+        deltas[0] = 50;
+        deltas[1] = 50;
+
+        vm.prank(coordinator);
+        core.applySessionParticipation(session_id, roster, deltas);
+
+        // The same call again, from the same holder of the role, with nothing
+        // changed. Before the check it was accepted.
+        vm.prank(coordinator);
+        vm.expectRevert("Already credited");
+        core.applySessionParticipation(session_id, roster, deltas);
+
+        // A credited session is closed to crediting whatever the list says.
+        // A short list is refused for the session being credited and not for
+        // its length, which is the check below it: the session is examined
+        // before the list is.
+        bytes32[] memory one = new bytes32[](1);
+        int256[]  memory one_delta = new int256[](1);
+        one[0] = IDENTITY_1;
+        one_delta[0] = 50;
+
+        vm.prank(coordinator);
+        vm.expectRevert("Already credited");
+        core.applySessionParticipation(session_id, one, one_delta);
+    }
+
     // ─────────────────────────────────────────────────────────────
     // RECEIPT-FREENESS TESTS
     // ─────────────────────────────────────────────────────────────
