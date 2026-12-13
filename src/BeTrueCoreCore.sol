@@ -197,9 +197,11 @@ contract BeTrueCoreCore is IBeTrueCore {
 
     /// @notice This session's participation has been credited
     /// @dev Set once, by applySessionParticipation, after the whole roster of
-    ///      the session has been credited. It is what ends a session for the
-    ///      purposes of the tree: a session is over when it has been finalized
-    ///      AND credited, and not before. The list a session is credited from
+    ///      the session has been credited. It does two things. It ends a
+    ///      session for the purposes of the tree: a session is over when it
+    ///      has been finalized AND credited, and not before. And it bars a
+    ///      second credit of the same session, which would move every balance
+    ///      in the roster again. The list a session is credited from
     ///      must cover the roster it opened with, so nobody in that roster may
     ///      leave until the crediting is done. Nothing outside this contract
     ///      reads it and no getter exposes it; the event
@@ -1199,6 +1201,15 @@ contract BeTrueCoreCore is IBeTrueCore {
         int256[]  calldata deltas
     ) external onlyCoordinator sessionExists(session_id) {
         require(sessions[session_id].finalized, "Session not finalized");
+
+        // A session is credited once. The mark set at the end of this
+        // function is what ends the session for the tree, and until this line
+        // nothing read it: the same roster with the same deltas could be
+        // handed in a second time, and every balance in it would move again.
+        // The check stands in the contract and not in the care of whoever
+        // holds the coordinator role, because the holder changes across the
+        // three trials and the rule does not.
+        require(!participationApplied[session_id], "Already credited");
 
         uint256 n = identity_commitments.length;
         require(deltas.length == n, "Length mismatch");
