@@ -37,10 +37,11 @@ contracts/        NINNullifierRegistry, Verifier, RegistrationVerifier,
                   CompositionTree (outside src/ — separate build profile)
 circuits/         NINCommitment.circom, NINIdentityProof.circom,
                   lib/BinaryMerkleTree.circom, COMPILE.md, README.md
-test/             BeTrueCore.t.sol — 38 tests of mechanics
-                  Assertions.t.sol — 34 tests of architectural promises
-                  CompositionTree.t.sol — 17 tests of the tree itself, against
+test/             BeTrueCore.t.sol — 39 tests of mechanics
+                  Assertions.t.sol — 36 tests of architectural promises
+                  CompositionTree.t.sol — 21 tests of the tree itself, against
                   a real Poseidon
+                  ParticipantExit.t.sol — 23 tests of the way out
                   RegistrationProof.t.sol — 11 tests of the registration proof
                   VerifierRegistry.t.sol — 9 tests of the voting verifier
                   RegistrationFixtures.sol — two real proofs, no tests of its own
@@ -55,7 +56,7 @@ docs/             ARCHITECTURE_FOUNDATION, AUTHORITY_CHAIN, MAPPING_MODEL,
 ## 2. Build and test
 
 ```bash
-forge test            # src/ + test/ — 109 tests, all passing
+forge test            # src/ + test/ — 139 tests, all passing
 forge build           # src/ only
 FOUNDRY_PROFILE=contracts forge build    # contracts/ — separate profile
 ```
@@ -130,8 +131,10 @@ silence — and the head above them is their sum, by people and by weight alike.
 The head is not stored on chain. `finalizeSession` refuses a result whose rows
 do not add up (`"Rows do not account for the roster"`), and
 `applySessionParticipation` refuses a list that does not cover it
-(`"List does not cover the roster"`). Both checks are tested; do not relax
-either to make a fixture pass.
+(`"List does not cover the roster"`). It also refuses a session it has
+already credited (`"Already credited"`), because the same roster applied
+twice would move every balance in it again. All three checks are tested; do
+not relax any of them to make a fixture pass.
 
 **Roles change hands in two steps.** The holder nominates, the nominee accepts.
 `BeTrueCoreCore`, `Poll`, `EthicalMatrix`, `HarmonyAgent`, `VWUEngine` and
@@ -249,7 +252,9 @@ only the open ones cannot tell which of the three they are looking at.
    that nothing else writes to; `commitRegistrationsToTree` hands leaves to
    `contracts/CompositionTree.sol` from the front of that queue, in order,
    and is the only caller of `insertBatch`; the tree computes the root
-   itself; `removeLeaf` is reachable by no code at all; `openSession` takes
+   itself; `removeLeaf` is reachable from the exit path alone, where a leaf
+   that `requestExit` queued is zeroed and the right to leave is checked by
+   `IExitVerifier`, which is named and not yet issued; `openSession` takes
    the root as the session's own snapshot; and
    `contracts/NINNullifierRegistry.sol` holds no root of its own and reads
    that snapshot. `updateMerkleRoot` is gone, and with it the one address
