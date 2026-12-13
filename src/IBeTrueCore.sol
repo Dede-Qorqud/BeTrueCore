@@ -157,9 +157,11 @@ interface IBeTrueCore {
     ///
     ///      Whoever registers while a session is open is registered, and joins
     ///      from the next session: this one closed its roster before they
-    ///      arrived. The application says so at the moment of registration
-    ///      rather than leaving it to be noticed — admission is confirmed when
-    ///      the current session ends. That is the admission rule of this
+    ///      arrived. Whoever asks to leave while a session is open leaves from
+    ///      the next session too and stays a participant of this one. The
+    ///      application says so at the moment of either, rather than leaving it
+    ///      to be noticed, and both are confirmed when the current session
+    ///      ends. That is the rule of this
     ///      architecture made visible to the participant: the set is closed
     ///      before mutual observation begins, which is the part of completeness
     ///      this protocol can hold.
@@ -175,9 +177,10 @@ interface IBeTrueCore {
     ///      opened, and it is kept for ever: a past Panorama goes on bearing
     ///      witness to the composition of its own session, not to the one that
     ///      stands today. Proofs for a session verify against the root kept
-    ///      here and never against the tree's current root, which is what lets
-    ///      the tree go on growing while a session runs — registration no
-    ///      longer has to be frozen for the duration of one. It publishes
+    ///      here and never against the tree's current root. Registration and
+    ///      exit requests stay open while a session runs, but they only queue:
+    ///      the tree is not written until the session has been finalized and
+    ///      credited, so the root cannot move under one. It publishes
     ///      nothing a reader could not already fetch: the same root is public
     ///      in CompositionTree.sol at that moment. What it adds is which root
     ///      belonged to which session, so that a later root cannot be presented
