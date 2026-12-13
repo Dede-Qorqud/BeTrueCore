@@ -24,7 +24,7 @@ assignees: ''
 - [ ] Core Circuit Design (Circom)
 - [ ] Smart Contract Suite (Solidity/Foundry)
 - [ ] Integration (Lit Protocol, Celestia DA)
-- [ ] The open primitive — a third-party-verifiable proof of Merkle root transition
+- [ ] The open primitive (see WHITEPAPER.md §9): a third-party-verifiable proof of a Merkle root transition that discloses no counts
 - [ ] Other (please specify)
 
 ### Contact Information
