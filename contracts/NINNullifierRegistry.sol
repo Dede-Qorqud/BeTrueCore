@@ -490,10 +490,12 @@ contract NINNullifierRegistry {
         // built proof can satisfy it — every entry would be refused.
         //
         // The root is the session's own snapshot, not a live reading of the
-        // tree. That is what lets registration continue while a session runs:
-        // the tree grows, this value does not move, and a proof built at the
-        // start of the session is as good at its end. A live reading would
-        // invalidate every proof in flight each time someone registered.
+        // tree. Registration and exit requests stay open while a session
+        // runs, but they only queue: the tree is written once the session has
+        // been finalized and credited, so a proof built at the start of a
+        // session is as good at its end. The snapshot is kept all the same,
+        // because the tree moves between sessions, and a live reading would
+        // invalidate every proof in flight the moment it did.
         uint256 root = sessions.sessionRoot(sessionId);
         if (root == 0) revert SessionHasNoRoot(sessionId);
 
