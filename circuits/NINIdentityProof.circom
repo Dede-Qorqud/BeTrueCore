@@ -125,7 +125,7 @@ include "./lib/BinaryMerkleTree.circom";
  *
  *   merkle_root            — the composition root the session opened with, as
  *                            BeTrueCoreCore snapshotted it; not the tree's
- *                            current root, which moves while a session runs
+ *                            current root, which moves between sessions
  *   external_nullifier     — session_id from Poll.sol (changes each session)
  *
  *   nullifier              — unique per (leaf × session); stored on-chain to
