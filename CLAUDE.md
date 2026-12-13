@@ -151,7 +151,7 @@ and not for authority: open to everyone, the queue would be emptied after every
 single registration and each batch would show one person entering alone.
 
 **A new public value is recorded when it is added.** No public field, event or
-getter goes in without a line in `CHANGELOG_LENSES.md` saying what it discloses
+getter goes in without a line in `CHANGELOG_VALUES.md` saying what it discloses
 beside what is already published. Write it at the moment of adding, while the
 answer is still obvious. Read a figure against its neighbours, never alone: two
 counts under one session id subtract, and an exact weight sum over a known
