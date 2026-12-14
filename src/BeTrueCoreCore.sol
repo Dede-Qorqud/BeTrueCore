@@ -82,8 +82,9 @@ interface ICompositionTree {
 
 /// @notice The check of the right to leave
 /// @dev A named place, not a finished piece. The right to leave is a proof of
-///      knowledge of what the leaf was made from, and what that is depends on
-///      the community mark, which is not settled. So this contract takes the
+///      knowledge of what the leaf was made from. What it is made from is
+///      settled (a salt and a secret drawn afresh for each community), but
+///      the circuit that proves it is not written. So this contract takes the
 ///      leaf as one opaque number, passes it here and reads nothing out of it.
 ///      Until a verifier is wired, nobody can put an exit in the queue.
 ///

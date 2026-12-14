@@ -131,7 +131,7 @@ If yours are among them — you will recognize it in the code.
 | Step | Issue | What | State |
 |---|---|---|---|
 | 1 | [#2](https://github.com/Dede-Qorqud/BeTrueCore/issues/2) | `Verifier.sol` — generate the Groth16 verifier and wire it to `NINNullifierRegistry` | done. All six acceptance criteria are met, the last of them by the deployment of 8.12.2026 ([`DEPLOYMENTS.md`](DEPLOYMENTS.md)). Do not start this one |
-| 2 | [#3](https://github.com/Dede-Qorqud/BeTrueCore/issues/3) | `MessageProcessor.sol` — process encrypted messages with key rotation | open. Waits on the leaf label that carries a community tag, which is specified and not yet built |
+| 2 | [#3](https://github.com/Dede-Qorqud/BeTrueCore/issues/3) | `MessageProcessor.sol` — process encrypted messages with key rotation | open. No longer waits on a leaf label: the leaf is the commitment in the community's tree, and the client draws a fresh salt and secret for every membership. The scheme does not enforce that, the client does |
 | 3 | [#1](https://github.com/Dede-Qorqud/BeTrueCore/issues/1) | `Tally.sol` — aggregate six values with a blinded commitment and a ZK proof | open. Waits on #3 |
 
 → Open an Issue · ethresear.ch: [Dede-Qorqud](https://ethresear.ch/u/Dede-Qorqud)

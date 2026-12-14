@@ -25,9 +25,10 @@ import "./PoseidonT3Bytecode.sol";
 ///
 /// WHAT IS NOT CLAIMED HERE. The right to leave is checked by a verifier the
 /// core is wired to once, and that verifier is a named place: the proof that
-/// the caller knows the preimage of the leaf to be zeroed depends on how the
-/// community mark is formed, which is the second half of node У6 and is not
-/// issued. The verifier in this file is a stand-in written for the tests. It
+/// the caller knows the preimage of the leaf to be zeroed needs a circuit and
+/// a verifier that are not written. The preimage itself is settled: a salt and
+/// a secret drawn afresh for each community. The verifier in this file is a
+/// stand-in written for the tests. It
 /// accepts a proof that is the leaf and the address the call came from,
 /// encoded, and nothing else. That is enough to show two things and no more:
 /// that the core hands the verifier the leaf of the call and reads nothing out
