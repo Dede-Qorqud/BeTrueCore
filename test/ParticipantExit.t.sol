@@ -132,6 +132,7 @@ abstract contract ExitHarness is Test, RegistrationFixtures {
     function _proofOf(bytes32 commitment) internal view returns (bytes memory) {
         return abi.encode(uint256(commitment), anyone);
     }
+
     /// @dev A person asks to leave, from the address the proof was made for.
     ///      Here that is always `anyone`, the address every exit in these
     ///      tests is sent from.
