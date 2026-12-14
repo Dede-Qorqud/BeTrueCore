@@ -32,7 +32,8 @@ What is here:
 
 ```
 src/              IBeTrueCore, IBeTrueCoreAntiCollusion, BeTrueCoreCore,
-                  Poll, EthicalMatrix, HarmonyAgent, VWUEngine
+                  Poll, MessageProcessor, EthicalMatrix, HarmonyAgent,
+                  VWUEngine
 contracts/        NINNullifierRegistry, Verifier, RegistrationVerifier,
                   CompositionTree (outside src/ — separate build profile)
 circuits/         NINCommitment.circom, NINIdentityProof.circom,

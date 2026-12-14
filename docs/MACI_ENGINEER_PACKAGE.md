@@ -25,7 +25,10 @@ This package describes how BeTrueCore implements the MACI anti-collusion pattern
 ```
 BeTrueCore L1 Layer
 ├── Anti-Collusion Protocol (Circom/Groth16)
-│   ├── MessageProcessor.sol    — processes encrypted messages (key rotations + votes) [NOT WRITTEN]
+│   ├── MessageProcessor.sol    — the session state tree, built by the chain, and
+│                                 the verified transition over it [SKELETON 14.12.2026:
+│                                 it compiles, the transition verifier and the
+│                                 circuit behind it are not written]
 │   ├── Poll.sol                — manages active session (dilemma + time window) [written]
 │   ├── Tally.sol               — aggregates final results with ZK proof [NOT WRITTEN]
 │   ├── Verifier.sol            — verifies the voting circuit's proofs on-chain, 3 public signals [written 25.11.2026]
@@ -369,7 +372,7 @@ const voteOptionTreeDepth = 2;
 
 ### Deployment Checklist
 
-- [ ] Deploy anti-collusion contracts (PollFactory, MessageProcessorFactory, TallyFactory)
+- [ ] Deploy the anti-collusion contracts: `src/Poll.sol`, then `src/MessageProcessor.sol` once its transition verifier exists, and `Tally.sol` once it is written. There are no factories here and the three names this line used to carry were a leftover from MACI's own layout: Poll holds every poll in one contract, and MessageProcessor keeps one state per session in one contract. MessageProcessor takes the Poseidon below, the core, its transition verifier and the coordinator, all at deployment and none of them with a setter, so it is deployed after the core and after that verifier
 - [ ] Configure Lit Protocol MPC for coordinator key
 - [ ] Deploy ZK verifier contracts (Groth16) — there are two, and they are not interchangeable: `contracts/Verifier.sol` for the voting circuit, three public signals, and `contracts/RegistrationVerifier.sol` for the registration circuit, one. See `circuits/COMPILE.md`, Steps 4 and 4b
 - [ ] Deploy BeTrueCoreCore with the coordinator address and the address of `contracts/RegistrationVerifier.sol` — the verifier is a constructor argument with no setter behind it, so it is deployed first and cannot be changed afterwards; a zero address is refused at deployment rather than at the first registration
