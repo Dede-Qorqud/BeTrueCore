@@ -163,8 +163,10 @@ The Harmony Agent traffic-light verdict is not an input to this computation. It 
 Inputs (private):
 
 nin_preimage (NIN encoded as a BN254 field element, client-side)
-registration_salt (254-bit random, generated once at registration)
-identity_secret (254-bit random, held by the participant)
+registration_salt (254-bit random, drawn afresh for each community)
+identity_secret (254-bit random, held by the participant, drawn afresh for each community)
+
+One pair per community: the client draws a new salt and a new secret for every community the participant joins, independently of each other and of every other pair, and keeps one pair per membership. The circuit cannot check any of this. It is an organisational guarantee, not a cryptographic one, and is named as organisational wherever it is claimed, as the number check in the client is (preprint [14], §6.3).
 
 Inputs (public):
 
