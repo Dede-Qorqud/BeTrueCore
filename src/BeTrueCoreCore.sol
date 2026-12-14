@@ -86,8 +86,21 @@ interface ICompositionTree {
 ///      the community mark, which is not settled. So this contract takes the
 ///      leaf as one opaque number, passes it here and reads nothing out of it.
 ///      Until a verifier is wired, nobody can put an exit in the queue.
+///
+///      The caller comes with the leaf, and the proof has to have been made
+///      for that caller. Whoever issues the verifier takes the address as a
+///      public signal of the circuit and refuses a proof made for another
+///      address. The core passes the address it was called by and checks
+///      nothing about it, so this line is where the requirement is written
+///      down. A proof of knowledge that any bearer can use would let a reader
+///      of the chain queue another person's exit, because the registration
+///      proof shows the same knowledge and is public from the moment it is
+///      sent.
 interface IExitVerifier {
-    function verifyExit(uint256 leaf, bytes calldata proof) external view returns (bool);
+    function verifyExit(uint256 leaf, address caller, bytes calldata proof)
+        external
+        view
+        returns (bool);
 }
 
 contract BeTrueCoreCore is IBeTrueCore {
@@ -500,8 +513,16 @@ contract BeTrueCoreCore is IBeTrueCore {
 
     /// @notice Put an exit in the queue. The leaver does it, nobody else.
     /// @dev The leaf is one opaque number. This function looks up the person
-    ///      by it as a key and hands it, with the proof, to the verifier. It
-    ///      does not read, split or rebuild what the leaf was made from.
+    ///      by it as a key and hands it, with the address it was called by
+    ///      and the proof, to the verifier. It does not read, split or rebuild
+    ///      what the leaf was made from, and it does not read the proof.
+    ///
+    ///      The address goes with them because a proof of knowledge on its own
+    ///      is a bearer paper. The registration proof shows the same knowledge
+    ///      and lies open in the calldata of register(), so with no address in
+    ///      the proof a reader of the chain could queue another person's exit.
+    ///      The address is settled when the proof is made, not here. It can be
+    ///      a new one, or that of somebody carrying the request for the leaver.
     ///
     ///      Asking is allowed at any time, including while a session is open:
     ///      it only queues. The leaf is zeroed when the coordinator next writes
@@ -520,7 +541,7 @@ contract BeTrueCoreCore is IBeTrueCore {
         require(treeIndexPlusOne[commitment] != 0, "Not in the tree");
         require(!exitQueued[commitment], "Exit already requested");
         require(
-            exitVerifier.verifyExit(leaf, right_proof),
+            exitVerifier.verifyExit(leaf, msg.sender, right_proof),
             "Invalid exit proof"
         );
 

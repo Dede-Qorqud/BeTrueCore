@@ -28,10 +28,12 @@ import "./PoseidonT3Bytecode.sol";
 /// the caller knows the preimage of the leaf to be zeroed depends on how the
 /// community mark is formed, which is the second half of node У6 and is not
 /// issued. The verifier in this file is a stand-in written for the tests. It
-/// accepts a proof that is the leaf itself, encoded, and nothing else, which
-/// is enough to show that the core hands the verifier the leaf of the call and
-/// reads nothing out of it, and is not a statement about what the real check
-/// will be. No test here says a person's right to leave is proven.
+/// accepts a proof that is the leaf and the address the call came from,
+/// encoded, and nothing else. That is enough to show two things and no more:
+/// that the core hands the verifier the leaf of the call and reads nothing out
+/// of it, and that the address it hands over is the address it was called by.
+/// What the real check will be is not stated here, and no test in this file
+/// says a person's right to leave is proven.
 ///
 /// Two suites share one harness. The first runs against the stand-in tree and
 /// is about the core: the queue, the flag, the order, the refusals. The second
@@ -42,15 +44,17 @@ import "./PoseidonT3Bytecode.sol";
 /// repository, from the two commitments of RegistrationFixtures.
 
 /// @dev A stand-in for the check of the right to leave. See the note above: it
-///      accepts exactly one proof for a leaf, the leaf itself abi-encoded.
+///      accepts exactly one proof for a leaf and a caller, the two of them
+///      abi-encoded. A proof made for one caller is refused to another, which
+///      is the one thing about the real check this stand-in does say.
 contract ExitVerifierStandIn is IExitVerifier {
-    function verifyExit(uint256 leaf, bytes calldata proof)
+    function verifyExit(uint256 leaf, address caller, bytes calldata proof)
         external
         pure
         override
         returns (bool)
     {
-        return keccak256(proof) == keccak256(abi.encode(leaf));
+        return keccak256(proof) == keccak256(abi.encode(leaf, caller));
     }
 }
 
@@ -121,13 +125,17 @@ abstract contract ExitHarness is Test, RegistrationFixtures {
         core.commitRegistrationsToTree(0);
     }
 
-    /// @dev The proof the stand-in accepts for a leaf
-    function _proofOf(bytes32 commitment) internal pure returns (bytes memory) {
-        return abi.encode(uint256(commitment));
+    /// @dev The proof the stand-in accepts for a leaf, bound to the address
+    ///      the request is sent from. Every exit in these tests is sent from
+    ///      `anyone`, so the binding is the same one everywhere and the call
+    ///      sites do not have to name it.
+    function _proofOf(bytes32 commitment) internal view returns (bytes memory) {
+        return abi.encode(uint256(commitment), anyone);
     }
 
-    /// @dev A person asks to leave. Any address may carry the request: what
-    ///      decides is the proof.
+    /// @dev A person asks to leave, from the address the proof was made for.
+    ///      Here that is always `anyone`, the address every exit in these
+    ///      tests is sent from.
     function _ask(bytes32 commitment) internal {
         vm.prank(anyone);
         core.requestExit(uint256(commitment), _proofOf(commitment));
