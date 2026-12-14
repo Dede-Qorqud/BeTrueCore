@@ -116,8 +116,11 @@ include "./lib/BinaryMerkleTree.circom";
  * PRIVATE INPUTS (known only to the citizen, never disclosed):
  *
  *   nin_preimage           — NIN encoded as field element, client-side only
- *   registration_salt      — salt from initial registration (user stores)
- *   identity_secret        — user's secret (user stores, enables nullifier)
+ *   registration_salt      — this community's salt, drawn at registration in it
+ *                            and independent of the salt of any other community
+ *                            (user stores one per community)
+ *   identity_secret        — this community's secret, likewise independent
+ *                            (user stores one per community, enables nullifier)
  *   path_elements[LEVELS]  — sibling nodes along the Merkle path
  *   path_indices[LEVELS]   — directions: 0=current is left, 1=current is right
  *
@@ -145,7 +148,9 @@ include "./lib/BinaryMerkleTree.circom";
  *     registration_salt would allow linking nullifiers across sessions.
  *     Using identity_secret (which is independent of NIN) means:
  *     - Nullifier reveals nothing about the NIN even if partially analysed
- *     - User can rotate identity_secret → new nullifiers, same NIN, safe
+ *     - Each community has its own secret, so its nullifiers share nothing
+ *       with another community's (the client keeps the pairs apart, which is
+ *       an organisational guarantee: see NINCommitment.circom)
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * CIRCUIT FLOW:
