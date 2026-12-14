@@ -21,7 +21,8 @@ include "circomlib/circuits/poseidon.circom";
  * cryptographic commitment that can be stored on-chain — without ever
  * exposing the raw NIN to any server, coordinator, or AI agent.
  *
- * This circuit is executed ONCE per citizen, at the moment of registration.
+ * This circuit is executed once for each community a citizen joins, at the
+ * moment of registration in it.
  * The output (identity_commitment) becomes a leaf in the on-chain Merkle tree
  * of registered voters. The circuit proves: "I computed this commitment
  * correctly from the values I supplied" — without revealing what they are.
@@ -93,14 +94,30 @@ include "circomlib/circuits/poseidon.circom";
  *   Layer 1 — Bind NIN to salt (prevents rainbow table attacks):
  *     nin_key = Poseidon(nin_preimage, registration_salt)
  *
- *   Layer 2 — Bind NIN key to user secret (enables key rotation):
+ *   Layer 2 — Bind NIN key to the participant's secret:
  *     identity_commitment = Poseidon(nin_key, identity_secret)
  *
  *   Two layers are necessary because:
  *   - registration_salt: protects against precomputed NIN tables
- *     (even if salt leaks, attacker cannot link it to a NIN without secret)
- *   - identity_secret: allows a user to rotate their identity without
- *     re-registering (a new secret → new commitment, same NIN)
+ *     (even if salt leaks, attacker cannot link it to a NIN without secret).
+ *     A separate salt for each community: one that leaks says nothing about
+ *     the others.
+ *   - identity_secret: keeps the commitment out of reach of anyone who knows
+ *     the NIN and the salt. A separate secret for each community, so one NIN
+ *     gives a different commitment in every community it joins.
+ *
+ *   One pair per community. The salt and the secret are drawn at random,
+ *   independently of each other and of every pair used in another community.
+ *   Neither is derived from a shared seed, and the client keeps one pair per
+ *   membership. Two commitments of one person then do not reduce to each
+ *   other (preprint [14], §5.5, the first of its four conditions).
+ *
+ *   This is an organisational guarantee, not a cryptographic one. The circuit
+ *   accepts any three field elements. It cannot tell a pair drawn afresh from
+ *   one reused in another community, and nothing in it ties either value to a
+ *   community. The guarantee holds as far as the client does what it is
+ *   specified to do, and it is named as organisational wherever it is claimed,
+ *   in the same words as the number check in the client (preprint [14], §6.3).
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * SECURITY PROPERTIES:
@@ -135,8 +152,11 @@ include "circomlib/circuits/poseidon.circom";
  * PRIVATE INPUTS  (known only to the citizen, never disclosed):
  *
  *   nin_preimage       — NIN encoded as BN254 field element, client-side only
- *   registration_salt  — 254-bit random value, generated once at registration
- *   identity_secret    — 254-bit random value, owned and stored by the user
+ *   registration_salt  — 254-bit random value, drawn afresh for each community
+ *                        and independent of every other salt
+ *   identity_secret    — 254-bit random value, owned by the user, drawn afresh
+ *                        for each community and independent of every other
+ *                        secret. The client stores one pair per community
  *
  * PUBLIC OUTPUT:
  *
@@ -166,7 +186,7 @@ template NINCommitment() {
     nin_key <== nin_hasher.out;
 
     // ── Step 2: commitment = Poseidon(nin_key, identity_secret) ──────────
-    // Binds nin_key to user secret → enables key rotation
+    // Binds nin_key to this community's secret: one new secret per community
     component commitment_hasher = Poseidon(2);
     commitment_hasher.inputs[0] <== nin_key;
     commitment_hasher.inputs[1] <== identity_secret;
