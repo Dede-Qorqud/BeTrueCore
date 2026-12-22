@@ -42,6 +42,8 @@ test/             BeTrueCore.t.sol — 39 tests of mechanics
                   Assertions.t.sol — 36 tests of architectural promises
                   CompositionTree.t.sol — 21 tests of the tree itself, against
                   a real Poseidon
+                  MessageProcessor.t.sol — 34 tests of the session state tree,
+                  against a real Poseidon
                   ParticipantExit.t.sol — 23 tests of the way out
                   RegistrationProof.t.sol — 11 tests of the registration proof
                   VerifierRegistry.t.sol — 9 tests of the voting verifier
@@ -57,7 +59,7 @@ docs/             ARCHITECTURE_FOUNDATION, AUTHORITY_CHAIN, MAPPING_MODEL,
 ## 2. Build and test
 
 ```bash
-forge test            # src/ + test/ — 139 tests, all passing
+forge test            # src/ + test/ — 173 tests, all passing
 forge build           # src/ only
 FOUNDRY_PROFILE=contracts forge build    # contracts/ — separate profile
 ```
