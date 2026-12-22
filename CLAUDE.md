@@ -44,7 +44,7 @@ test/             BeTrueCore.t.sol — 39 tests of mechanics
                   a real Poseidon
                   MessageProcessor.t.sol — 34 tests of the session state tree,
                   against a real Poseidon
-                  ParticipantExit.t.sol — 23 tests of the way out
+                  ParticipantExit.t.sol — 28 tests of the way out
                   RegistrationProof.t.sol — 11 tests of the registration proof
                   VerifierRegistry.t.sol — 9 tests of the voting verifier
                   RegistrationFixtures.sol — two real proofs, no tests of its own
@@ -59,7 +59,7 @@ docs/             ARCHITECTURE_FOUNDATION, AUTHORITY_CHAIN, MAPPING_MODEL,
 ## 2. Build and test
 
 ```bash
-forge test            # src/ + test/ — 173 tests, all passing
+forge test            # src/ + test/ — 178 tests, all passing
 forge build           # src/ only
 FOUNDRY_PROFILE=contracts forge build    # contracts/ — separate profile
 ```
@@ -225,10 +225,14 @@ result is UNDETERMINED — reported by `HarmonyAgent`, never defaulted to GREEN.
 CRITICAL cell whose own score falls in the RED band forces that side's verdict
 to RED whatever the weighted mean says; the mean is still reported.
 
-**One number that is held twice today.** The six status thresholds are declared
-in `VWUEngine.sol` and again in `BeTrueCoreCore.sol`, each with its own
-`_computeStatus`, and nothing compares the two. Until one file reads the other,
-a threshold changes in both or in neither.
+**The status thresholds are held once.** All six are declared in `VWUEngine.sol`
+and nowhere else. This section used to record them as a number held twice,
+because `BeTrueCoreCore.sol` declared its own set under the same names and ran a
+`_computeStatus` of its own over them, with nothing comparing the two. That copy
+fed one private field that no function read, so on 22 December 2026 the field
+and the copy went together rather than being wired to the engine. A class of its
+own in the forbidden-words check keeps those six names out of the core, because
+a threshold comes back under its own name or not at all.
 
 Rule for all of the above: a number that appears in the code, in the test suite
 and in a document changes in all three at once, in the same commit. Two places

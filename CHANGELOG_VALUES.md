@@ -16,6 +16,33 @@ Two headings in this file carry a task number, F9 and F7. Those are internal
 labels for the pass of work a value came out of, and they tell a reader of this
 repository nothing. Later headings carry the date and the subject alone.
 
+## 22 December 2026, the status distribution
+
+### mapping(Status => uint256) public statusCount — what it counts
+
+In `src/VWUEngine.sol`, section STATE. Not a value added: a value already
+published whose meaning changed. It is recorded here because a reader who knew
+the old meaning would read the new figures wrongly, which is the same harm the
+rule in CLAUDE.md, section 3, exists to prevent.
+
+It used to count everyone who had ever registered, at the level each of them
+stood at when they last moved. It now counts the living community: a departure
+takes its holder out of their level, through the new `retireParticipant`, which
+the core calls while it zeroes the leaf. The six figures therefore add up to the
+roster the core publishes as `getParticipantCount`, and `getStatusDistribution`
+reads the same way.
+
+Adds no figure. How many people have left was readable before this change and
+is readable after it, from `registeredTotal` against `RegistryShrank`, and
+`registeredTotal` does not move when somebody leaves. What changed is which of
+the two a reader takes the distribution for. `retireParticipant` publishes
+nothing of its own: it emits no event, deliberately, because an event naming a
+level would stand beside one departure, and a batch carrying a single exit would
+then publish the leaver's standing. The figures move only between sessions, the
+batch that writes the tree being the only thing that moves them and being
+refused while a session is open. An open session shows no movement, and a
+request to leave shows none at all.
+
 ## 22 December 2026, task F7
 
 ### event StateTreeAbandoned(uint256 session_id, uint256 places_discarded)
