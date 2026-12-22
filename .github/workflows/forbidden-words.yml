@@ -2,7 +2,7 @@ name: Forbidden words
 
 # Fails a commit that reintroduces a term the architecture has ruled out.
 #
-# Terms are checked in five classes, because the same word can be a violation
+# Terms are checked in six classes, because the same word can be a violation
 # in one place and correct usage in another:
 #
 #   PHRASE_RE  - matched anywhere in a line, in any text file.
@@ -17,6 +17,9 @@ name: Forbidden words
 #   GONE_RE    - names and wordings that left with the code they described,
 #                matched anywhere in a line, in any text file. The note where
 #                it is defined says what it cannot catch.
+#   COPY_RE    - the six status thresholds, whole words, in one file only:
+#                src/BeTrueCoreCore.sol. They are correct everywhere else,
+#                starting with the file that declares them.
 #
 # Whole-word matching keeps "ownership", "commissioner", "commissioned" and
 # "administrator" out of the results while catching "owner" and "commission".
@@ -99,6 +102,21 @@ jobs:
           GONE_RE="$GONE_RE|assembled off-chain|off-chain tree|verifies no proof"
           GONE_RE="$GONE_RE|several independent contributors"
 
+          # The six status thresholds, forbidden in src/BeTrueCoreCore.sol and
+          # nowhere else. They are declared in src/VWUEngine.sol, which is where
+          # they belong, and the core held a second set of them under the same
+          # names until 22 December 2026, with a _computeStatus of its own over
+          # them and nothing comparing the two. The copy is what this class
+          # holds shut, because the names cannot be paraphrased: a threshold
+          # comes back under its own name or not at all, so unlike the class
+          # above this one catches the whole of what it is for.
+          #
+          # VWU_BASE is deliberately absent. The core asks the engine for the
+          # floor by its getter at registration, and that line must keep
+          # working. Whole-word matching keeps it out of the results anyway.
+          COPY_RE='VWU_SOLO|VWU_SELFLY|VWU_UNIVERSAL|VWU_HONORIS|VWU_LUMINARE|VWU_VERITAS_ZK'
+          COPY_FILE='src/BeTrueCoreCore.sol'
+
           # Lines allowed despite a match, each for a stated reason.
           #  - "biometric data under EU law": the legal term in a statement of law.
           ALLOW_RE='biometric data under EU law'
@@ -141,6 +159,10 @@ jobs:
             grep -nIiE "$PHRASE_RE" "$f" | sed "s|^|$f:|" >> "$hits" || true
             grep -nIiE "\b($ARCH_RE)\b" "$f" | sed "s|^|$f:|" >> "$hits" || true
             grep -nIiE "$GONE_RE" "$f" | sed "s|^|$f:|" >> "$hits" || true
+
+            if [ "$f" = "$COPY_FILE" ]; then
+              grep -nIE "\b($COPY_RE)\b" "$f" | sed "s|^|$f:|" >> "$hits" || true
+            fi
 
             if [[ "$f" =~ $CODE_RE ]]; then
               if [[ "$f" =~ $COMMENTED_RE ]]; then
