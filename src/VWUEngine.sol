@@ -180,15 +180,17 @@ contract VWUEngine {
     ///      takes these as operative reads a bound on somebody's rating out of
     ///      a status event.
     ///
-    ///      These six numbers exist twice. BeTrueCoreCore.sol declares its own
-    ///      set under the same names and runs its own _computeStatus over them,
-    ///      and nothing compares the two: the engine's statusCount and the
-    ///      status written into a participant's record are computed by separate
-    ///      copies of one table. The rule is stated elsewhere in this project —
-    ///      two places holding one threshold is how they drift apart
-    ///      (HarmonyAgent.sol, at the CRITICAL band) — and here it is not kept.
-    ///      Until one file reads the other, a threshold changes in both or in
-    ///      neither.
+    ///      These six numbers stand here and nowhere else. BeTrueCoreCore.sol
+    ///      held a second set under the same names until 22 December 2026, with
+    ///      a _computeStatus of its own over them, and nothing compared the
+    ///      two. That copy fed one private field that no function read, so it
+    ///      was removed rather than wired to this one: the distribution below
+    ///      is the only status the package keeps. The rule the copy broke is
+    ///      stated elsewhere in this project — two places holding one threshold
+    ///      is how they drift apart (HarmonyAgent.sol, at the CRITICAL band). A
+    ///      class of its own in the forbidden-words check now holds these six
+    ///      names shut inside the core, so a later edit cannot bring the copy
+    ///      back quietly.
     ///
     ///      One relation the operative values have to keep, whatever they are:
     ///      VWU_CAP stands above the highest threshold, never on it. At the
@@ -261,18 +263,40 @@ contract VWUEngine {
 
     /// @notice Registration flag (distinguishes VWU_BASE from unregistered)
     /// @dev Not exposed. The coordinator checks it via isRegistered().
+    ///      retireParticipant clears it when somebody leaves, so a departed
+    ///      participant reads as unregistered here. That reopens no door: the
+    ///      core keeps the record of a commitment that has left and refuses to
+    ///      register it a second time, and the address this engine knows is
+    ///      derived from that commitment.
     mapping(address => bool) private registered;
 
     /// @notice Count of participants at each status level
     /// @dev Public — shows how many «stars» at each level, not whose they are.
     ///      Like stars in the sky: visible count, anonymous ownership.
+    ///
+    ///      It counts the living community, not everyone who ever entered. A
+    ///      person who leaves is taken out of their level by retireParticipant
+    ///      below, so these six numbers add up to the roster the core holds.
+    ///      They move only between sessions: the core calls that function while
+    ///      it writes the exit into the composition tree, and it refuses to
+    ///      write the tree while a session is open. So an open session cannot
+    ///      see this distribution move, and a reader watching it cannot tell
+    ///      from here that somebody has asked to leave.
     mapping(Status => uint256) public statusCount;
 
     /// @notice Aggregate counters — the only quantities the event log carries
+    /// @dev registeredTotal never falls. It is a sequence number as much as a
+    ///      count: the n-th registration publishes n, and a departure later
+    ///      does not take that number back. The living count is statusCount
+    ///      above and participantCount in the core; the difference between the
+    ///      two was already readable from RegistryShrank, so holding this one
+    ///      steady publishes nothing new. Decided on 22 December 2026, in the
+    ///      words of the decision: the sequence stays, it is the community's
+    ///      own history.
     uint256 public registeredTotal;
     uint256 public updatesTotal;
     uint256 public filterTotal;
-
+    
     /// @notice Address holding the registrar role of this engine
     /// @dev Named for how it begins, not for what it is: the deploying address
     ///      receives the role, and from there it passes on — DEPLOYER HANDOVER
@@ -458,10 +482,47 @@ contract VWUEngine {
         emit StatusAdvanced(entry, statusCount[entry]);
     }
 
+    /// @notice Take a participant who has left out of the living count
+    /// @dev The core calls this at the moment it zeroes the leaf of a person
+    ///      who left, inside the batch that writes the composition tree. The
+    ///      core refuses to write that tree while a session is open, so this
+    ///      runs between sessions and never under one: the roster of a session
+    ///      and the weights behind it are fixed when it opens.
+    ///
+    ///      What it does, and what it deliberately does not. The level is
+    ///      vacated and the rating is erased. The core erases the weight along
+    ///      with the leaf for the same reason, and a rating nobody holds is not
+    ///      a rating: somebody who comes back comes back as a new membership
+    ///      under a new commitment, so they come back on VWU_BASE and on
+    ///      nothing else. Decided on 22 December 2026. registeredTotal does not
+    ///      move — see the note at its declaration.
+    ///
+    ///      No event, on purpose. That a level was vacated is already published
+    ///      by the mapping moving, and the core emits RegistryShrank in the
+    ///      same transaction. An event naming the level here would stand beside
+    ///      one departure, and a batch holding a single exit would then publish
+    ///      the leaver's standing. The count is public; whose it was is not.
+    /// @param participant Wallet address of the participant who has left
+    function retireParticipant(address participant)
+        external
+        onlyCoordinator
+    {
+        if (!registered[participant]) revert NotRegistered(participant);
+
+        Status held = _computeStatus(vwu[participant]);
+
+        if (statusCount[held] > 0) {
+            statusCount[held]--;
+        }
+
+        registered[participant] = false;
+        vwu[participant]        = 0;
+    }
+
     // ══════════════════════════════════════════════════════════════════════
     // CORE — UPDATE VWU
     // ══════════════════════════════════════════════════════════════════════
-
+    
     /// @notice Update VWU after a session (called by coordinator after time lock)
     /// @dev Silence is sovereign — absence never reduces VWU and never reduces
     ///      the next session delta. The rating is frozen for that period.
