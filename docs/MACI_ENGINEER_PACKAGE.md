@@ -26,8 +26,10 @@ This package describes how BeTrueCore implements the MACI anti-collusion pattern
 BeTrueCore L1 Layer
 ├── Anti-Collusion Protocol (Circom/Groth16)
 │   ├── MessageProcessor.sol    — the session state tree, built by the chain, and
-│                                 the verified transition over it [SKELETON 14.12.2026:
-│                                 it compiles, the transition verifier and the
+│                                 the verified transition over it [HALF WRITTEN:
+│                                 the build of the state tree and the refusal to
+│                                 move without a proof are under 34 tests as of
+│                                 22.12.2026; the transition verifier and the
 │                                 circuit behind it are not written]
 │   ├── Poll.sol                — manages active session (dilemma + time window) [written]
 │   ├── Tally.sol               — aggregates final results with ZK proof [NOT WRITTEN]
