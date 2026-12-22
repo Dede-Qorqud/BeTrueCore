@@ -257,6 +257,7 @@ contract MessageProcessor {
     event StateTreeOpened(uint256 indexed session_id, uint256 roster_root, uint256 roster_size);
     event RosterLoaded(uint256 indexed session_id, uint256 loaded, uint256 of_size);
     event StateTreeBuilt(uint256 indexed session_id, uint256 initial_state_root);
+    event StateTreeAbandoned(uint256 indexed session_id, uint256 places_discarded);
     event TransitionAccepted(
         uint256 indexed session_id,
         uint256 from_state_root,
@@ -327,14 +328,24 @@ contract MessageProcessor {
     // ══════════════════════════════════════════════════════════════════════
 
     /// @notice Open the build for a session and take its snapshot from the core.
-    /// @dev Open to anyone on purpose. Everything this call does is read a
-    ///      value from the core and write it down, and every later step is
-    ///      checked against it, so holding the call behind a role would add a
-    ///      power without adding a guarantee.
-    ///      roster_size is a claim and not a trusted input: if it is wrong the
+    /// @dev roster_size is a claim and not a trusted input: if it is wrong the
     ///      rebuilt composition root will not equal the snapshot and the build
-    ///      is refused.
-    function openStateTree(uint256 session_id, uint256 roster_size) external {
+    ///      is refused. What a wrong claim does reach is the session itself.
+    ///      The record is written under the session id, a second open is
+    ///      refused, and a size that does not match can never be built to. So
+    ///      an open is not harmless because the composition is safe: it spends
+    ///      the one chance this session has to be opened. Left to anyone, a
+    ///      single cheap call from any address at all would leave a session the
+    ///      core has already snapshotted with no way to be processed, and
+    ///      sessions run one at a time, so the community stops.
+    ///      The call is therefore the coordinator's, which in this architecture
+    ///      is the community itself and not a party above it: openSession in
+    ///      src/BeTrueCoreCore.sol is held the same way and for the same
+    ///      reason. Liveness is what the coordinator is trusted for, and this
+    ///      is where that trust is placed rather than given away. Nothing about
+    ///      WHICH composition is built moves here: the root check decides that,
+    ///      and it answers to no role.
+    function openStateTree(uint256 session_id, uint256 roster_size) external onlyCoordinator {
         SessionState storage s = sessionStates[session_id];
         if (s.rosterRoot != 0) revert AlreadyOpened(session_id);
         if (roster_size == 0) revert RosterSizeIsZero();
@@ -363,7 +374,13 @@ contract MessageProcessor {
     ///      the session; no participant is asked for anything to enter a
     ///      session or to send a message, and this call must not become the
     ///      place where that changes.
-    function loadRoster(uint256 session_id, uint256[] calldata commitments) external {
+    ///
+    ///      The coordinator's, for the reason given at openStateTree and one
+    ///      more of this call's own: a leaf that has been handed in is in the
+    ///      running build and the index has moved past it. An address with no
+    ///      standing could hand in rubbish for the first places and leave the
+    ///      rest unbuildable, which is why the role sits here as well as there.
+    function loadRoster(uint256 session_id, uint256[] calldata commitments) external onlyCoordinator {
         SessionState storage s = sessionStates[session_id];
         if (s.rosterRoot == 0) revert NotOpened(session_id);
         if (s.built) revert AlreadyBuilt(session_id);
@@ -407,6 +424,43 @@ contract MessageProcessor {
 
             emit StateTreeBuilt(session_id, stateRoot);
         }
+    }
+    
+    /// @notice Abandon an unfinished build so the session can be opened again.
+    /// @dev A build that cannot complete would otherwise stand for ever. The
+    ///      size is declared when the build opens and the leaves are handed in
+    ///      against it, so a mistake in either leaves a session whose root can
+    ///      never be matched: too few leaves never reach the check, too many
+    ///      are refused, and a second open is refused as well. The core has
+    ///      taken its snapshot by then and sessions run one at a time, so the
+    ///      community would wait on a new deployment of this contract.
+    ///
+    ///      Only before the build stands. Once the root has matched the
+    ///      snapshot, the state tree is what everything afterwards is proved
+    ///      against, and nothing here may touch it.
+    ///
+    ///      This adds no power. The coordinator may already refuse to build at
+    ///      all, which stops the session the same way; what it gains is the
+    ///      ability to undo its own mistake rather than to make one permanent.
+    ///      The composition is untouched: it lives in the core's tree, and the
+    ///      next open reads the same snapshot again.
+    function abandonStateTree(uint256 session_id) external onlyCoordinator {
+        SessionState storage s = sessionStates[session_id];
+        if (s.rosterRoot == 0) revert NotOpened(session_id);
+        if (s.built) revert AlreadyBuilt(session_id);
+
+        uint256 discarded = s.loaded;
+
+        uint256[20] storage comp = compositionSubtrees[session_id];
+        uint256[20] storage state = stateSubtrees[session_id];
+        for (uint256 lvl = 0; lvl < LEVELS; lvl++) {
+            comp[lvl] = 0;
+            state[lvl] = 0;
+        }
+
+        delete sessionStates[session_id];
+
+        emit StateTreeAbandoned(session_id, discarded);
     }
 
     // ══════════════════════════════════════════════════════════════════════
