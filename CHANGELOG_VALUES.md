@@ -12,6 +12,10 @@ Each entry gives the date the value was added, where it lives, what it
 publishes, and what that adds beside what is already published. Read a figure
 against its neighbours, never alone.
 
+Two headings in this file carry a task number, F9 and F7. Those are internal
+labels for the pass of work a value came out of, and they tell a reader of this
+repository nothing. Later headings carry the date and the subject alone.
+
 ## 22 December 2026, task F7
 
 ### event StateTreeAbandoned(uint256 session_id, uint256 places_discarded)
