@@ -405,27 +405,22 @@ contract BeTrueCoreCore is IBeTrueCore {
     event SessionFinalized(uint256 indexed session_id, SessionResult result);
 
     // ─────────────────────────────────────────────────────────────
-    // VWU THRESHOLDS FOR STATUS LEVELS
+    // THE STATUS TABLE IS NOT HERE
     //
-    // The second copy. VWUEngine.sol declares the same six names with the same
-    // values and runs its own _computeStatus over them, and nothing compares
-    // the two: the engine's statusCount and the status written into a
-    // participant's record here are computed by separate copies of one table.
-    // The rule is stated elsewhere in this project — two places holding one
-    // threshold is how they drift apart (HarmonyAgent.sol, at the CRITICAL
-    // band) — and here it is not kept. Until one file reads the other, a
-    // threshold changes in both or in neither. The values themselves are
-    // illustrative; the operative ones follow the master document, and the
-    // relation they must keep is stated at the engine's copy — the cap stands
-    // above the highest threshold, never on it.
+    // It stands in VWUEngine.sol alone, and the distribution that engine
+    // publishes is the only status this package keeps. Until 22 December 2026
+    // this file held a second set of the six thresholds under the same names,
+    // with a _computeStatus of its own over them, and nothing compared the two.
+    // The copy fed one private field that no function read — the comment over
+    // struct Participant in IBeTrueCore.sol had said so for as long as the
+    // field existed — so the field went with it rather than being wired to the
+    // engine. Nothing is read from the engine in its place, because nothing
+    // here needs a status at all.
+    //
+    // A class of its own in .github/workflows/forbidden-words.yml holds the six
+    // names shut inside this file. VWU_BASE is not among them: this file asks
+    // the engine for the floor, by the getter, at registration.
     // ─────────────────────────────────────────────────────────────
-
-    uint256 constant VWU_SOLO       = 0;      // Copper   — entry
-    uint256 constant VWU_SELFLY     = 100;    // Bronze   — 1.00 VWU
-    uint256 constant VWU_UNIVERSAL  = 300;    // Titanium — 3.00 VWU
-    uint256 constant VWU_HONORIS    = 700;    // Silver   — 7.00 VWU
-    uint256 constant VWU_LUMINARE   = 1500;   // Gold     — 15.00 VWU
-    uint256 constant VWU_VERITAS_ZK = 3000;   // Platinum — 30.00 VWU
 
     // ─────────────────────────────────────────────────────────────
     // CONSTRUCTOR
@@ -671,9 +666,25 @@ contract BeTrueCoreCore is IBeTrueCore {
         compositionTree.insertBatch(leaves);
     }
 
+    /// @dev The address this package knows a participant by, derived from the
+    ///      commitment and from nothing else. Registration and departure both
+    ///      need it, so it is written here once rather than spelled out at
+    ///      each of them.
+    function _addressOf(bytes32 commitment) internal pure returns (address) {
+        return address(uint160(uint256(commitment)));
+    }
+
     /// @dev Zero the leaf of a person who left and take their weight out of
     ///      the sum. The weight is erased with the leaf. The record stays, so
     ///      the same commitment cannot register again.
+    ///
+    ///      The engine is told in the same transaction, so that the status
+    ///      distribution it publishes keeps adding up to the roster this
+    ///      contract holds. It is told here rather than at the request, and
+    ///      that is the whole of the timing: this function runs from the batch
+    ///      that writes the composition tree, the batch refuses to run while a
+    ///      session is open, and a session stays open until it has been
+    ///      finalized and credited. A request to leave moves no count.
     function _extinguish(bytes32 commitment, uint256[20] memory siblings) internal {
         uint256 index  = treeIndexPlusOne[commitment] - 1;
         uint256 weight = participants[commitment].vwu;
@@ -683,6 +694,8 @@ contract BeTrueCoreCore is IBeTrueCore {
 
         participantCount--;
         rosterWeightTotal -= weight;
+
+        vwuEngine.retireParticipant(_addressOf(commitment));
 
         compositionTree.removeLeaf(index, uint256(commitment), siblings);
 
@@ -906,8 +919,7 @@ contract BeTrueCoreCore is IBeTrueCore {
             "Already registered"
         );
 
-        address participant_address =
-            address(uint160(uint256(identity_commitment)));
+        address participant_address = _addressOf(identity_commitment);
 
         vwuEngine.initializeParticipant(participant_address);
 
@@ -916,7 +928,6 @@ contract BeTrueCoreCore is IBeTrueCore {
         participants[identity_commitment] = Participant({
             identity_commitment: identity_commitment,
             vwu:                 base,
-            status:              _computeStatus(base),
             session_count:       0,
             last_session:        0
         });
@@ -1339,19 +1350,8 @@ contract BeTrueCoreCore is IBeTrueCore {
         }
 
         participants[identity_commitment].vwu = new_vwu;
-        participants[identity_commitment].status = _computeStatus(new_vwu);
         participants[identity_commitment].session_count++;
         participants[identity_commitment].last_session = block.timestamp;
-    }
-
-    /// @notice Compute status level from VWU balance
-    function _computeStatus(uint256 vwu_balance) internal pure returns (Status) {
-        if (vwu_balance >= VWU_VERITAS_ZK) return Status.VERITAS_ZK;
-        if (vwu_balance >= VWU_LUMINARE)   return Status.LUMINARE;
-        if (vwu_balance >= VWU_HONORIS)    return Status.HONORIS;
-        if (vwu_balance >= VWU_UNIVERSAL)  return Status.UNIVERSAL;
-        if (vwu_balance >= VWU_SELFLY)     return Status.SELFLY;
-        return Status.SOLO;
     }
 
     // ─────────────────────────────────────────────────────────────
