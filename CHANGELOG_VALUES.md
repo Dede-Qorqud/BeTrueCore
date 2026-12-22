@@ -12,10 +12,32 @@ Each entry gives the date the value was added, where it lives, what it
 publishes, and what that adds beside what is already published. Read a figure
 against its neighbours, never alone.
 
+## 22 December 2026, task F7
+
+### event StateTreeAbandoned(uint256 session_id, uint256 places_discarded)
+
+In `src/MessageProcessor.sol`, section EVENTS.
+
+Publishes that an unfinished build of a session state tree was discarded, and
+how many places had been handed in when it was.
+
+Adds nothing about any person. A place is a position in the composition
+snapshot, not a participant, and the number of them is bounded by the size of
+the roster, which the core already publishes as `roster_count`. The count here
+is also the one `RosterLoaded` published as the build went along, so a reader
+who has the log has the figure already.
+
+What it does add is a record of the coordinator's own mistake. A build is
+abandoned when the declared size or the leaves handed in cannot reach the
+snapshot, and the event says that happened and how far it had got. That is a
+figure about the work rather than about the community, and it is published
+rather than kept quiet for the reason the rest of this file exists: a session
+that is opened twice would otherwise be unaccountable, and a reader comparing
+two openings of one session id needs to see why there were two.
+
 ## 12 December 2026, commit 643bcfd
 
 Three events came in with the way out of a community, in task F11 of the route.
-
 ### event ExitQueued(uint256 queue_position)
 
 In `src/BeTrueCoreCore.sol`, section EVENTS.
