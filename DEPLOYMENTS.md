@@ -99,3 +99,19 @@ every session with the root it opened with. Rebuild the tree from
 `LeavesInserted` and compare with `CompositionTreeSet` and the session's
 snapshot. A reader who arrives at a different root has found something worth
 reporting.
+
+The quickest form of that check needs no explorer and no tree rebuild. Point any
+JSON-RPC client at a public OP Sepolia node, say `https://sepolia.optimism.io`,
+and ask it three things. `eth_chainId` must answer `0xaa37dc`, which is
+11155420. `eth_getCode` on each address in the table above must answer with
+code, not `0x`. And the root:
+
+```sh
+cast call 0xcad83A539d6Ef6e2eA870C9b372351fe26cB156E "currentRoot()(uint256)" \
+  --rpc-url https://sepolia.optimism.io
+cast call 0x5d4b69DC84122EE961Ed865a009EaBaAf2803c8B "sessionRoot(uint256)(uint256)" 1 \
+  --rpc-url https://sepolia.optimism.io
+```
+
+Both calls must return the number under **What the run established**. Anything
+else means this file is wrong, and that is worth reporting.
