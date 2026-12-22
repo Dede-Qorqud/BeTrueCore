@@ -131,7 +131,7 @@ If yours are among them — you will recognize it in the code.
 | Step | Issue | What | State |
 |---|---|---|---|
 | 1 | [#2](https://github.com/Dede-Qorqud/BeTrueCore/issues/2) | `Verifier.sol` — generate the Groth16 verifier and wire it to `NINNullifierRegistry` | done. All six acceptance criteria are met, the last of them by the deployment of 8.12.2026 ([`DEPLOYMENTS.md`](DEPLOYMENTS.md)). Do not start this one |
-| 2 | [#3](https://github.com/Dede-Qorqud/BeTrueCore/issues/3) | `MessageProcessor.sol` — process encrypted messages with key rotation | open. No longer waits on a leaf label: the leaf is the commitment in the community's tree, and the client draws a fresh salt and secret for every membership. The scheme does not enforce that, the client does |
+| 2 | [#3](https://github.com/Dede-Qorqud/BeTrueCore/issues/3) | `MessageProcessor.sol` — process encrypted messages with key rotation | open, and half of it stands. The contract builds the session state tree from the snapshot's own leaves, recomputes the composition root and refuses to build unless it equals the session's snapshot, and it moves no state without a proof. 34 tests cover that half. What is left is the transition circuit and its verifier: Requirement 2 of the engineer package lives in the circuit, not in a contract, and the tests on key rotation wait on it |
 | 3 | [#1](https://github.com/Dede-Qorqud/BeTrueCore/issues/1) | `Tally.sol` — aggregate six values with a blinded commitment and a ZK proof | open. Waits on #3 |
 
 → Open an Issue · ethresear.ch: [Dede-Qorqud](https://ethresear.ch/u/Dede-Qorqud)
@@ -139,7 +139,7 @@ If yours are among them — you will recognize it in the code.
 ## Current Status (December 2026)
 
 - On a network since 8 December 2026: ten contracts deployed to OP Sepolia, chain id 11155420. Addresses, what the run established on the chain and what it leaves open are in [`DEPLOYMENTS.md`](DEPLOYMENTS.md). This is a demonstration installation and not a community's
-- 14 academic preprints published on Zenodo
+- 15 academic preprints published on Zenodo
 - Technical partnerships initiated in the Ethereum ecosystem (Phase 2 pending)
 - Evidential layer boundary defined (mapping model v0.9)
 - ERC-8281 integration points identified at L1 and L3
@@ -159,7 +159,7 @@ TRL 3 closes when one session runs from registration to verdict on a testnet, an
 | **Closed 29.11.2026** — the verdict recomputation is on the session path: `finalizeSession` hands the reported cells to `HarmonyAgent.computeFinalVerdict` and stores the verdicts it returns, so a submitted conclusion that disagrees with the map changes nothing. It does not follow that the cells are the right ones: an agent can still steer a result by naming different cells, and that is testimony too | `established 29.11.2026` in the requirements table, `docs/AUTHORITY_CHAIN.md`; `CLAUDE.md` §7 |
 | `register` proves knowledge of a commitment, not a person. Since 25.11.2026 it verifies a Groth16 proof on chain, so an extra entry costs a proof rather than a call — but one human who generates two secrets holds two provable commitments, and nothing on chain tells those from two made by two people. Resistance to an extra person therefore still rests on the identifier checked at the e-government gateway, in the client — an organisational guarantee, and it is named as one wherever it is claimed | `CLAUDE.md` §7 |
 
-**One pair of hands.** What is left is Solidity and Circom work on an architecture that is already written down. The circuits compile, the contracts that exist pass 139 tests, the boundaries are specified, and the registration half of the protocol now runs on a public chain. What is missing is the person, and the issues above say what "done" means for each piece. The request that goes with this repository is no longer "a team is needed". It is "here is the half that runs on a network, check the two contracts that are not written yet".
+**One pair of hands.** What is left is Solidity and Circom work on an architecture that is already written down. The circuits compile, the contracts that exist pass 173 tests, the boundaries are specified, and the registration half of the protocol now runs on a public chain. What is missing is the person, and the issues above say what "done" means for each piece. The request that goes with this repository is no longer "a team is needed". It is "here is the half that runs on a network, and here is the state tree under tests; write the circuit behind it and the tally".
 
 **How these are not closed.** By editing the text instead of the code — deleting a `not established` line, or writing that one commitment is one person because registration now verifies a proof. The gap survives and the warning does not (`CLAUDE.md` §7). The verdict stood here as the example until 29.11.2026, when it was closed in the code instead.
 
@@ -273,15 +273,15 @@ Proprietary formula. Protected by timestamp.
 
 ## Academic Publications (Zenodo)
 
-Fourteen papers are published; five are listed here. The full list is on ORCID, [0009-0004-4841-594X](https://orcid.org/0009-0004-4841-594X)
+Fifteen papers are published; five are listed here. The full list is on ORCID, [0009-0004-4841-594X](https://orcid.org/0009-0004-4841-594X)
 
 | Title | DOI |
 |---|---|
+| The Shadow of Institutions: A Triadic Model of Social Evolution in the Age of AI and DAOs | [10.5281/zenodo.25484297](https://doi.org/10.5281/zenodo.25484297) |
 | Communities Without Legal Personality: Emergence, Structure, Multiplication | [10.5281/zenodo.24497600](https://doi.org/10.5281/zenodo.24497600) |
 | What Leaves No Trace: Completeness of the Participant Set in Collective Decision-Making | [10.5281/zenodo.23924763](https://doi.org/10.5281/zenodo.23924763) |
 | Threshold and Witness: From a Model of Collective Behavior to an Architecture of Collective Judgment | [10.5281/zenodo.22537058](https://doi.org/10.5281/zenodo.22537058) |
 | From Coordination Collapse to Collective Wisdom: Extending the VWU Model | [10.5281/zenodo.22179301](https://doi.org/10.5281/zenodo.22179301) |
-| The Ethical Priority Map: The Mirror Reflects. The Notary Bears Witness. The Matrix Measures | [10.5281/zenodo.21225420](https://doi.org/10.5281/zenodo.21225420) |
 
 > Each paper carries the colophon of the source document:
 > *«BeTrueCore» Modular System. Methodological Base: «Web3 Intuitive Symmetry Methodology» v1.2*
