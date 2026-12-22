@@ -38,6 +38,7 @@ two openings of one session id needs to see why there were two.
 ## 12 December 2026, commit 643bcfd
 
 Three events came in with the way out of a community, in task F11 of the route.
+
 ### event ExitQueued(uint256 queue_position)
 
 In `src/BeTrueCoreCore.sol`, section EVENTS.
