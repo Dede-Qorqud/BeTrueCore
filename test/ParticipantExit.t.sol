@@ -581,6 +581,136 @@ contract ParticipantExitTest is ExitHarness {
         vm.expectRevert("Already registered");
         core.register(IDENTITY_1, _registrationProof1());
     }
+
+    // ── what the published distribution counts ───────────────────────────
+
+    /// @dev The address the engine knows a commitment by. The core derives it
+    ///      the same way, in one place, and these tests derive it here rather
+    ///      than reading it off the core, so that a change of derivation in
+    ///      the core shows up as a failure instead of being followed quietly.
+    function _engineAddress(bytes32 commitment) internal pure returns (address) {
+        return address(uint160(uint256(commitment)));
+    }
+
+    function _distributionTotal() internal view returns (uint256 total) {
+        (
+            uint256 solo,
+            uint256 selfly,
+            uint256 universal,
+            uint256 honoris,
+            uint256 luminare,
+            uint256 veritas_zk
+        ) = engine.getStatusDistribution();
+
+        total = solo + selfly + universal + honoris + luminare + veritas_zk;
+    }
+
+    function _selfly() internal view returns (uint256 selfly) {
+        (, selfly, , , , ) = engine.getStatusDistribution();
+    }
+
+    /// @dev Whether the engine still holds a registration. The check is the
+    ///      core's to make, so the question is asked as the core.
+    function _engineKnows(bytes32 commitment) internal returns (bool) {
+        vm.prank(address(core));
+        return engine.isRegistered(_engineAddress(commitment));
+    }
+
+    /// The six published counts add up to the living community, not to
+    /// everyone who ever entered. Both registrants stand at the entry level,
+    /// because the base score and the first threshold are one and the same
+    /// number; after one of them leaves, the level holds one and the sum
+    /// equals the count the core publishes.
+    function test_the_distribution_counts_the_living_community() public {
+        _enterBoth();
+        _wire();
+
+        assertEq(_selfly(), 2, "both stand at the entry level");
+        assertEq(_distributionTotal(), core.getParticipantCount(), "sum is the roster");
+
+        _ask(IDENTITY_1);
+
+        vm.prank(coordinator);
+        core.commitQueueToTree(0, _marked(1));
+
+        assertEq(_selfly(), 1, "the leaver vacated the level");
+        assertEq(_distributionTotal(), core.getParticipantCount(), "sum is the roster");
+        assertEq(core.getParticipantCount(), 1, "one person is left");
+    }
+
+    /// A request to leave moves no count. It is written into the tree, and
+    /// counted out of the distribution, in the batch between sessions — never
+    /// at the moment of asking. Anyone watching the distribution therefore
+    /// cannot tell from it that somebody has asked.
+    function test_a_request_to_leave_moves_no_count() public {
+        _enterBoth();
+        _wire();
+        _ask(IDENTITY_1);
+
+        assertEq(_selfly(), 2, "the level has not moved");
+        assertEq(core.getParticipantCount(), 2, "the roster has not moved");
+        assertTrue(_engineKnows(IDENTITY_1), "the engine still knows the person who asked");
+    }
+
+    /// While a session is open the distribution cannot move at all, because
+    /// the only call that moves it is the one that writes the tree, and that
+    /// call is refused until the session has been finalized and credited.
+    function test_the_distribution_cannot_move_while_a_session_is_open() public {
+        _enterBoth();
+        _wire();
+        _ask(IDENTITY_1);
+
+        uint256 session_id = _open();
+
+        vm.prank(coordinator);
+        vm.expectRevert("A session is open");
+        core.commitQueueToTree(0, _marked(1));
+
+        assertEq(_selfly(), 2, "the level has not moved under the session");
+
+        _endSession(session_id, _bothAsRoster());
+
+        vm.prank(coordinator);
+        core.commitQueueToTree(0, _marked(1));
+
+        assertEq(_selfly(), 1, "and it moves once the session is closed");
+    }
+
+    /// Leaving takes the rating and the level, and leaves the sequence number
+    /// where it was. The n-th registration published n, and a departure does
+    /// not take that number back: it is the community's own history. The
+    /// rating is gone for good — somebody who comes back comes back as a new
+    /// membership under a new commitment, on the base score and nothing else.
+    function test_the_sequence_number_stays_when_the_rating_goes() public {
+        _enterBoth();
+        _wire();
+        _ask(IDENTITY_1);
+
+        assertEq(engine.registeredTotal(), 2, "two registrations happened");
+
+        vm.prank(coordinator);
+        core.commitQueueToTree(0, _marked(1));
+
+        assertEq(engine.registeredTotal(), 2, "and both of them stay counted");
+        assertFalse(_engineKnows(IDENTITY_1), "the engine no longer holds the person who left");
+        assertTrue(_engineKnows(IDENTITY_2), "and still holds the one who stayed");
+    }
+
+    /// Only the core may retire a participant. The call erases a rating, so a
+    /// stranger holding it could empty the distribution a level at a time.
+    function test_only_the_core_can_retire_a_participant() public {
+        _enterBoth();
+
+        vm.prank(anyone);
+        vm.expectRevert(VWUEngine.NotCoordinator.selector);
+        engine.retireParticipant(_engineAddress(IDENTITY_1));
+
+        vm.prank(coordinator);
+        vm.expectRevert(VWUEngine.NotCoordinator.selector);
+        engine.retireParticipant(_engineAddress(IDENTITY_1));
+
+        assertEq(_selfly(), 2, "and the level stands where it was");
+    }
 }
 
 // ═════════════════════════════════════════════════════════════════════════

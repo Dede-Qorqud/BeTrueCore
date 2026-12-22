@@ -30,19 +30,13 @@ interface IBeTrueCore {
     // ENUMS
     // ─────────────────────────────────────────────────────────────
 
-    /// @notice Participant status levels (VWU-based progression)
-    /// @dev Status reflects accumulated activity and utility of judgement.
-    ///      It does not express the ethical quality of any decision: ethical
-    ///      assessment belongs to the 736-point map and the Harmony Agent
-    ///      verdict, never to VWU.
-    enum Status {
-        SOLO,       // Copper   — entry level
-        SELFLY,     // Bronze   — individual signal established
-        UNIVERSAL,  // Titanium — consistent participation
-        HONORIS,    // Silver   — sustained utility of judgement
-        LUMINARE,   // Gold     — community anchor
-        VERITAS_ZK  // Platinum — zero-knowledge verified standing
-    }
+    // The six status levels are declared in VWUEngine.sol and nowhere else.
+    // They stood here as well until 22 December 2026, for a struct field that
+    // nothing read — see the note over struct Participant below. What they mean
+    // is unchanged, and it is stated at their declaration: a level reflects
+    // accumulated activity and the utility of judgement, never the ethical
+    // quality of a decision, which belongs to the 736-point map and the Harmony
+    // Agent verdict.
 
     /// @notice Binary choice for each dilemma (time-locked until session close)
     /// @dev SILENT replaces the former NONE, which meant "has not chosen yet"
@@ -108,25 +102,30 @@ interface IBeTrueCore {
     /// @notice Participant record
     /// @dev Keyed by a bytes32 commitment rather than an address. That keeps the
     ///      record free of a wallet identifier; it does not make the record
-    ///      anonymous. Five attributes held against one person form a record in
+    ///      anonymous. Four attributes held against one person form a record in
     ///      the legal sense, and the more attributes a record carries, the more
     ///      effective re-identification becomes against it. Whether this
-    ///      contract should hold the rating and the status at all — they are
-    ///      held primarily in VWUEngine — remains an open design question.
+    ///      contract should hold the rating at all — it is held primarily in
+    ///      VWUEngine — remains an open design question.
     ///      The lens B4 review adds a second ground to that question: with the
     ///      personal getters removed from VWUEngine and getParticipant removed
     ///      from here, nothing outside the contract reads this mirror, and
-    ///      inside it two of the five fields are read while three are not.
+    ///      inside it two of the four fields are read while two are not.
     ///      identity_commitment is the registration check, read in register and
     ///      again in _updateParticipantVWU; vwu is read to compute the new
-    ///      balance. status, session_count and last_session are written on
-    ///      every applied session and read by nothing, here or anywhere else in
-    ///      the package — three attributes per person held at a storage cost
-    ///      that buys nothing today.
+    ///      balance. session_count and last_session are written on every
+    ///      applied session and read by nothing, here or anywhere else in the
+    ///      package — two attributes per person held at a storage cost that
+    ///      buys nothing today.
+    ///      A fifth, status, stood here until 22 December 2026. It was written
+    ///      from a second copy of the status table that this package held in
+    ///      BeTrueCoreCore.sol, and read by nothing at all, so the field and
+    ///      the copy behind it were removed together. The levels themselves are
+    ///      unchanged: they are declared in VWUEngine.sol, which publishes how
+    ///      many participants stand at each.
     struct Participant {
         bytes32 identity_commitment;  // ZK-commitment to verified state identity (NIN-code)
         uint256 vwu;                  // Vote Weight Unit (scaled ×100)
-        Status  status;               // Current status level
         uint256 session_count;        // Total sessions participated
         uint256 last_session;         // Timestamp of last session
     }
