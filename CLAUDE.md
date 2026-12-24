@@ -35,7 +35,8 @@ src/              IBeTrueCore, IBeTrueCoreAntiCollusion, BeTrueCoreCore,
                   Poll, MessageProcessor, EthicalMatrix, HarmonyAgent,
                   VWUEngine
 contracts/        NINNullifierRegistry, Verifier, RegistrationVerifier,
-                  CompositionTree (outside src/ — separate build profile)
+                  CompositionTree, ExitRight (outside src/ — separate build
+                  profile)
 circuits/         NINCommitment.circom, NINIdentityProof.circom,
                   lib/BinaryMerkleTree.circom, COMPILE.md, README.md
 test/             BeTrueCore.t.sol — 39 tests of mechanics
@@ -45,6 +46,8 @@ test/             BeTrueCore.t.sol — 39 tests of mechanics
                   MessageProcessor.t.sol — 34 tests of the session state tree,
                   against a real Poseidon
                   ParticipantExit.t.sol — 28 tests of the way out
+                  ExitRight.t.sol — 12 tests of what an exit proof is held
+                  against
                   RegistrationProof.t.sol — 11 tests of the registration proof
                   VerifierRegistry.t.sol — 9 tests of the voting verifier
                   RegistrationFixtures.sol — two real proofs, no tests of its own
@@ -59,17 +62,17 @@ docs/             ARCHITECTURE_FOUNDATION, AUTHORITY_CHAIN, MAPPING_MODEL,
 ## 2. Build and test
 
 ```bash
-forge test            # src/ + test/ — 178 tests, all passing
+forge test            # src/ + test/ — 190 tests, all passing
 forge build           # src/ only
 FOUNDRY_PROFILE=contracts forge build    # contracts/ — separate profile
 ```
 
 `contracts/` is a source root only under its own profile in `foundry.toml`.
-It is still reached by relative imports, and five test files import from it,
+It is still reached by relative imports, and every test file imports from it,
 so `forge test` compiles those contracts as dependencies of the suite. The
 consequence: a file in `contracts/` that no test imports is not compiled by
 `forge test` at all, and can be broken while the Assertions check passes.
-The same rule, with the four imports named, is in `foundry.toml`.
+The same rule is in `foundry.toml`.
 
 Toolchain, fixed in `foundry.toml`: Solidity 0.8.24, EVM `shanghai`, optimizer
 on at 200 runs. Every contract declares `pragma solidity ^0.8.24`.
@@ -260,8 +263,9 @@ only the open ones cannot tell which of the three they are looking at.
    `contracts/CompositionTree.sol` from the front of that queue, in order,
    and is the only caller of `insertBatch`; the tree computes the root
    itself; `removeLeaf` is reachable from the exit path alone, where a leaf
-   that `requestExit` queued is zeroed and the right to leave is checked by
-   `IExitVerifier`, which is named and not yet issued; `openSession` takes
+   that `requestExit` queued is zeroed and the right to leave is checked
+   through `contracts/ExitRight.sol`, whose circuit and verifier are not yet
+   written; `openSession` takes
    the root as the session's own snapshot; and
    `contracts/NINNullifierRegistry.sol` holds no root of its own and reads
    that snapshot. `updateMerkleRoot` is gone, and with it the one address
