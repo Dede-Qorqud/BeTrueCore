@@ -81,10 +81,9 @@ interface ICompositionTree {
 }
 
 /// @notice The check of the right to leave
-/// @dev A named place, not a finished piece. The right to leave is a proof of
-///      knowledge of what the leaf was made from. What it is made from is
-///      settled (a salt and a secret drawn afresh for each community), but
-///      the circuit that proves it is not written. So this contract takes the
+/// @dev The right to leave is a proof of knowledge of what the leaf was made
+///      from: a salt and a secret drawn afresh for each community, and the
+///      number behind them. This contract does not look inside. It takes the
 ///      leaf as one opaque number, passes it here and reads nothing out of it.
 ///      Until a verifier is wired, nobody can put an exit in the queue.
 ///
@@ -93,8 +92,10 @@ interface ICompositionTree {
 ///      checks nothing about it. What answers this call is
 ///      contracts/ExitRight.sol: it hands the verifier behind it the leaf,
 ///      the caller, the address of this contract and the chain id, as four
-///      public signals the proof has to have been made for. What stands
-///      behind it, the circuit and its verifier, is the part not written.
+///      public signals the proof has to have been made for. Behind it stands
+///      contracts/ExitProofVerifier.sol, generated from
+///      circuits/NINExitProof.circom. That circuit is written and has been
+///      read by nobody but its author.
 ///      A proof of knowledge that any bearer can use would let a reader
 ///      of the chain queue another person's exit, because the registration
 ///      proof shows the same knowledge and is public from the moment it is
