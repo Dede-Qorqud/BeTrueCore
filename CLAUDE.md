@@ -14,7 +14,7 @@ the participant is not named and the decision is verifiable. Six layers:
 | Layer | What it does | State |
 |---|---|---|
 | L0 — Identity | NIN-code + MPC; the identifier never leaves the device | circuits drafted, MPC not integrated |
-| L1 — Proofs | zk-SNARKs, Circom/Groth16, anti-collusion pattern | circuits v0.1 compiled, both verifiers deployed to OP Sepolia 8.12.2026 |
+| L1 — Proofs | zk-SNARKs, Circom/Groth16, anti-collusion pattern | circuits v0.1 compiled; the voting and registration verifiers deployed to OP Sepolia 8.12.2026; the exit circuit and its verifier written 24.12.2026, not reviewed and not deployed |
 | L2 — Execution | Optimism; session lifecycle and VWU accounting | contracts written and deployed to OP Sepolia 8.12.2026, demonstration only |
 | L3 — Lock | Lit Protocol time-lock | not integrated |
 | L4 — Archive | Celestia DA | not integrated |
@@ -35,10 +35,11 @@ src/              IBeTrueCore, IBeTrueCoreAntiCollusion, BeTrueCoreCore,
                   Poll, MessageProcessor, EthicalMatrix, HarmonyAgent,
                   VWUEngine
 contracts/        NINNullifierRegistry, Verifier, RegistrationVerifier,
-                  CompositionTree, ExitRight (outside src/ — separate build
-                  profile)
+                  ExitProofVerifier, CompositionTree, ExitRight (outside src/ —
+                  separate build profile)
 circuits/         NINCommitment.circom, NINIdentityProof.circom,
-                  lib/BinaryMerkleTree.circom, COMPILE.md, README.md
+                  NINExitProof.circom, lib/BinaryMerkleTree.circom,
+                  COMPILE.md, README.md
 test/             BeTrueCore.t.sol — 39 tests of mechanics
                   Assertions.t.sol — 36 tests of architectural promises
                   CompositionTree.t.sol — 21 tests of the tree itself, against
@@ -47,7 +48,9 @@ test/             BeTrueCore.t.sol — 39 tests of mechanics
                   against a real Poseidon
                   ParticipantExit.t.sol — 28 tests of the way out
                   ExitRight.t.sol — 12 tests of what an exit proof is held
-                  against
+                  against, with a stand-in for the verifier
+                  ExitProof.t.sol — 9 tests of a real exit proof, all the way
+                  through the core
                   RegistrationProof.t.sol — 11 tests of the registration proof
                   VerifierRegistry.t.sol — 9 tests of the voting verifier
                   RegistrationFixtures.sol — two real proofs, no tests of its own
@@ -62,7 +65,7 @@ docs/             ARCHITECTURE_FOUNDATION, AUTHORITY_CHAIN, MAPPING_MODEL,
 ## 2. Build and test
 
 ```bash
-forge test            # src/ + test/ — 190 tests, all passing
+forge test            # src/ + test/ — 199 tests, all passing
 forge build           # src/ only
 FOUNDRY_PROFILE=contracts forge build    # contracts/ — separate profile
 ```
@@ -264,8 +267,8 @@ only the open ones cannot tell which of the three they are looking at.
    and is the only caller of `insertBatch`; the tree computes the root
    itself; `removeLeaf` is reachable from the exit path alone, where a leaf
    that `requestExit` queued is zeroed and the right to leave is checked
-   through `contracts/ExitRight.sol`, whose circuit and verifier are not yet
-   written; `openSession` takes
+   through `contracts/ExitRight.sol`, whose circuit and verifier are written
+   and which nobody but their author has read; `openSession` takes
    the root as the session's own snapshot; and
    `contracts/NINNullifierRegistry.sol` holds no root of its own and reads
    that snapshot. `updateMerkleRoot` is gone, and with it the one address
