@@ -334,7 +334,7 @@ Architecture, mathematical model, and technical specification are complete and t
 
 ### 8.2 Technical Implementation
 
-Developer Package v0.3 includes eleven contracts — `BeTrueCoreCore.sol`, `VWUEngine.sol`, `EthicalMatrix.sol`, `HarmonyAgent.sol`, `Poll.sol`, `MessageProcessor.sol`, `CompositionTree.sol`, `NINNullifierRegistry.sol`, `ExitRight.sol` and two generated verifiers, `Verifier.sol` and `RegistrationVerifier.sol` — two interfaces, `IBeTrueCore.sol` and `IBeTrueCoreAntiCollusion.sol`, and a Foundry test suite.
+Developer Package v0.3 includes twelve contracts — `BeTrueCoreCore.sol`, `VWUEngine.sol`, `EthicalMatrix.sol`, `HarmonyAgent.sol`, `Poll.sol`, `MessageProcessor.sol`, `CompositionTree.sol`, `NINNullifierRegistry.sol`, `ExitRight.sol` and three generated verifiers, `Verifier.sol`, `RegistrationVerifier.sol` and `ExitProofVerifier.sol` — two interfaces, `IBeTrueCore.sol` and `IBeTrueCoreAntiCollusion.sol`, and a Foundry test suite.
 
 Damon Zwicker (ERC-8281 – Observation Commitment Protocol) reviewed the proposed integration of ERC-8281 into BeTrueCore and helped clarify the architectural boundary between BeTrueCore's private transition logic and ERC-8281's independently verifiable commitment layer. The discussion focused on the VoteProof observation envelope at L1 and the two-point commitment structure surrounding the Lit Protocol time-lock at L3. ERC-8281 provides an independently verifiable commitment layer for those observations and transitions without requiring access to BeTrueCore's private VWU inputs, internal protocol semantics, or governance logic.
 
