@@ -74,7 +74,7 @@ BeTrueCore resolves this crisis through a conceptual shift: the design goal beco
 
 ## MVP Priority
 
-The MVP Pilot Programme "Immune Island" will move BeTrueCore from theoretical cryptography (TRL 2) to on-chain reality (TRL 3) within a closed ecosystem of 50–100 participants. The pilot puts three things to the test. The ZK commitment layer in practice — noting that resistance to an extra entry rests on the identifier checked at the e-government gateway and is an organisational guarantee, not a cryptographic one. How far unprovability of a choice reduces social pressure, which it narrows rather than removes ([WHITEPAPER.md](WHITEPAPER.md) 5.7). And the operation of VWU — a non-linear judgment weight mechanism that cannot be purchased or instantly reproduced. A fourth thing is on trial across the programme rather than inside any one session: the coordinating role itself. While an address holds that role, that it belongs to the community is disclosed and not proved — who holds the key is named publicly, and a reader is relied upon to look. It becomes proved by disappearing: by the third phase of the pilot the community governs through the protocol itself, and there is nothing left for anyone to hold ([AUTHORITY_CHAIN.md](docs/AUTHORITY_CHAIN.md) §14).
+The MVP Pilot Programme "Immune Island" will move BeTrueCore from theoretical cryptography (TRL 2) to on-chain reality (TRL 3) within a closed ecosystem of 50–100 participants. The pilot puts three things to the test. The ZK commitment layer in practice — noting that resistance to an extra entry rests on the identifier checked at the e-government gateway and is an organisational guarantee, not a cryptographic one. How far unprovability of a choice reduces social pressure, which it narrows rather than removes ([WHITEPAPER.md](WHITEPAPER.md) 5.7). And the operation of VWU — a non-linear judgment weight mechanism that cannot be purchased or instantly reproduced. A fourth thing is on trial across the programme rather than inside any one session: the coordinating role itself. While an address holds that role, that it belongs to the community is disclosed and not proved — who holds the key is named publicly, and a reader is relied upon to look. It becomes proved by disappearing: by Trial 3 of the pilot the community governs through the protocol itself, and there is nothing left for anyone to hold ([AUTHORITY_CHAIN.md](docs/AUTHORITY_CHAIN.md) §14).
 For further details, see the official **[BeTrueCore MVP Pilot Programme Document](docs/BeTrueCore_MVP%20PILOT.pdf)**.
 
 ## System Architecture (L0–L5)
@@ -277,6 +277,7 @@ VWU measures the activity and the usefulness of judgement — not token ownershi
 
 Proprietary formula. Protected by timestamp.
 **Formula specification: confidential (NDA required).**
+
 ---
 
 ## Academic Publications (Zenodo)
