@@ -16,6 +16,19 @@ Two headings in this file carry a task number, F9 and F7. Those are internal
 labels for the pass of work a value came out of, and they tell a reader of this
 repository nothing. Later headings carry the date and the subject alone.
 
+## 24 December 2026, the right to leave
+
+### IExitProofVerifier public immutable proofVerifier
+
+In `contracts/ExitRight.sol`.
+
+Publishes the address of the verifier an exit proof is checked by, fixed at
+deployment.
+
+Adds nothing about people. It is a contract address. A reader who has
+`ExitVerifierSet` needs it for the second step: the event leads to ExitRight,
+and this leads from there to the verifier and the key inside it.
+
 ## 22 December 2026, the status distribution
 
 ### mapping(Status => uint256) public statusCount — what it counts
@@ -76,8 +89,11 @@ In `src/BeTrueCoreCore.sol`, section EVENTS.
 
 Publishes the place in the queue an exit request was put at.
 
-Adds nothing. The length of the queue can be read already, and whose request it
-is becomes visible when the leaf is zeroed, not here.
+Adds nothing. The length of the queue can be read already. Which leaf is
+leaving is not in the event, and it is public at the same moment all the same:
+`requestExit` takes the leaf in its arguments. This entry said until 24
+December 2026 that it became visible only when the leaf was zeroed, and that
+was wrong. A leaf is a commitment and not a person.
 
 ### event RegistryShrank(uint256 participant_count)
 

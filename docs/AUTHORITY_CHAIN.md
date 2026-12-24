@@ -321,11 +321,12 @@ whether the process was clean.
 - Composition tree: `contracts/CompositionTree.sol` — it computes the root on chain from the leaves the core hands it out of its own registration queue, in order, and it is the only place a root is computed
 - On-chain ZK registry: `contracts/NINNullifierRegistry.sol` — nullifier registry; it holds no root of its own and asks the session for the one it opened with. The Groth16 verifier it calls is fixed in the constructor with no setter
 - Core interface and implementation: `src/IBeTrueCore.sol` + `src/BeTrueCoreCore.sol` — sessions, the roster fixed at open, the Panorama rows and the credits
-- Anti-collusion contract: `src/IBeTrueCoreAntiCollusion.sol` + `src/Poll.sol` — v0.1
+- The way out: `requestExit` in the core puts an exit in the same queue as the entries, and `contracts/ExitRight.sol` says what the proof of the right to leave is held against. The exit circuit and its verifier are not written, so no exit can be asked for on a network yet
+- Anti-collusion contract: `src/IBeTrueCoreAntiCollusion.sol` + `src/Poll.sol` — v0.1, and `src/MessageProcessor.sol`, whose session state tree is written and whose transition circuit is not
 - VWU engine: `src/VWUEngine.sol` — v0.8
 - Ethical matrix: `src/EthicalMatrix.sol`
 - Harmony orchestrator: `src/HarmonyAgent.sol`
-- Foundry unit tests: `test/BeTrueCore.t.sol`, `test/Assertions.t.sol`, `test/CompositionTree.t.sol`, `test/RegistrationProof.t.sol`, `test/VerifierRegistry.t.sol`
+- Foundry unit tests: `test/BeTrueCore.t.sol`, `test/Assertions.t.sol`, `test/CompositionTree.t.sol`, `test/MessageProcessor.t.sol`, `test/ParticipantExit.t.sol`, `test/ExitRight.t.sol`, `test/RegistrationProof.t.sol`, `test/VerifierRegistry.t.sol`
 - L5 implementation specification: `docs/L5_MANAGED_AGENTS.md`
 - On a network since 8.12.2026: ten of the contracts above are deployed to OP Sepolia, chain id 11155420. The addresses, what the run established on the chain itself and what it leaves open are in `DEPLOYMENTS.md`. The installation is a demonstration and not a community's
   
