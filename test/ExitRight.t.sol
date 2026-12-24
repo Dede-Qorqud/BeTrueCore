@@ -11,12 +11,12 @@ import "../contracts/ExitRight.sol";
 /// their own request, and nobody else can make it for them, whatever they have
 /// read off the chain and whatever role they hold.
 ///
-/// WHAT IS NOT CLAIMED HERE. The exit circuit is not written, so no proof in
-/// this file is a proof of anything. ExitProofStandIn has the shape snarkjs
-/// exports and accepts one thing only: the four public signals its "proof" was
-/// made for, in their order. That is enough to show what ExitRight hands to the
-/// verifier behind it. Whether the real circuit is sound is a question these
-/// tests cannot reach, and passing them is not an answer to it.
+/// WHAT IS NOT CLAIMED HERE. The exit proofs in this file are made up and prove
+/// nothing. ExitProofStandIn has the shape snarkjs exports and accepts one
+/// thing only: the four public signals its "proof" was made for, in their
+/// order. That is enough to show what ExitRight hands to the verifier behind
+/// it. A real proof against the real verifier is in test/ExitProof.t.sol.
+/// Whether the circuit is sound is a question neither file can reach.
 ///
 /// The one real proof here is the registration proof, and it is here to be
 /// refused. It shows the same knowledge an exit proof will show, it has been
