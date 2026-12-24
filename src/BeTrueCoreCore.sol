@@ -89,11 +89,13 @@ interface ICompositionTree {
 ///      Until a verifier is wired, nobody can put an exit in the queue.
 ///
 ///      The caller comes with the leaf, and the proof has to have been made
-///      for that caller. Whoever issues the verifier takes the address as a
-///      public signal of the circuit and refuses a proof made for another
-///      address. The core passes the address it was called by and checks
-///      nothing about it, so this line is where the requirement is written
-///      down. A proof of knowledge that any bearer can use would let a reader
+///      for that caller. The core passes the address it was called by and
+///      checks nothing about it. What answers this call is
+///      contracts/ExitRight.sol: it hands the verifier behind it the leaf,
+///      the caller, the address of this contract and the chain id, as four
+///      public signals the proof has to have been made for. What stands
+///      behind it, the circuit and its verifier, is the part not written.
+///      A proof of knowledge that any bearer can use would let a reader
 ///      of the chain queue another person's exit, because the registration
 ///      proof shows the same knowledge and is public from the moment it is
 ///      sent.
@@ -482,9 +484,12 @@ contract BeTrueCoreCore is IBeTrueCore {
 
     /// @notice An exit was put in the queue
     /// @dev Carries the place in the queue and nothing else. The place is
-    ///      already readable from the queue's own length. Whose exit it is
-    ///      becomes visible only when the leaf is zeroed, and the tree's
-    ///      LeafRemoved names a place, not a person.
+    ///      already readable from the queue's own length. Which leaf is
+    ///      leaving is readable at the same moment, from the call and not from
+    ///      this event: requestExit takes the leaf in its arguments, and those
+    ///      are public. A leaf is a commitment and not a person. What could
+    ///      tie the two is the address the request is sent from, which is why
+    ///      it can be a new one.
     event ExitQueued(uint256 queue_position);
 
     /// @notice A leaf was zeroed for a person who left; the count after it
@@ -501,6 +506,9 @@ contract BeTrueCoreCore is IBeTrueCore {
     function setExitVerifier(address _exitVerifier) external onlyCoordinator {
         require(address(exitVerifier) == address(0), "Exit verifier already set");
         require(_exitVerifier != address(0), "Exit verifier required");
+        // Once and never again, so an address with no contract behind it would
+        // leave a community nobody could ever leave.
+        require(_exitVerifier.code.length != 0, "Exit verifier has no code");
 
         exitVerifier = IExitVerifier(_exitVerifier);
 
