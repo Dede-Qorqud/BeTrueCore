@@ -41,17 +41,16 @@ Accepts Groth16 ZK proofs from NINIdentityProof
 
 ## How these circuits connect to the Developer Package
 
-The existing Developer Package (`src/`) contains `BeTrueCoreCore.sol` with this placeholder:
+`register` in `src/BeTrueCoreCore.sol` has checked a proof of `NINCommitment` since 25 November 2026, before the registry is touched:
 
 ```solidity
-function register(bytes32 identity_commitment, bytes calldata zk_proof) external {
-    // ZK proof verification would be performed here
-    // via Circom verifier contract (external dependency)
-    // _verifyRegistrationProof(identity_commitment, zk_proof);  ← this slot
-}
+require(
+    registrationVerifier.verifyProof(pA, pB, pC, public_signals),
+    "Invalid registration proof"
+);
 ```
 
-These circuits fill that slot:
+Where each piece stands:
 
 | Circuit | Fills which slot |
 |---------|-----------------|
