@@ -24,11 +24,10 @@ import "./PoseidonT3Bytecode.sol";
 /// written less the places it has zeroed.
 ///
 /// WHAT IS NOT CLAIMED HERE. The right to leave is checked by a verifier the
-/// core is wired to once, and that verifier is a named place: the proof that
-/// the caller knows the preimage of the leaf to be zeroed needs a circuit and
-/// a verifier that are not written. The preimage itself is settled: a salt and
-/// a secret drawn afresh for each community. The verifier in this file is a
-/// stand-in written for the tests. It
+/// core is wired to once. The real one, contracts/ExitRight.sol with
+/// contracts/ExitProofVerifier.sol behind it, is not in this file: a real proof
+/// goes through the core in test/ExitProof.t.sol. The verifier in this file is
+/// a stand-in written for the tests. It
 /// accepts a proof that is the leaf and the address the call came from,
 /// encoded, and nothing else. That is enough to show two things and no more:
 /// that the core hands the verifier the leaf of the call and reads nothing out
