@@ -30,9 +30,9 @@ pragma solidity ^0.8.24;
  *   [2] the address of the core the request is sent to
  *   [3] the chain id
  *   The order is circom's: the output of the circuit first, then its public
- *   inputs as declared. The circuit is not written. Whoever writes it takes
- *   the order from here, or changes it here before anything is deployed. The
- *   full statement is in docs/MACI_ENGINEER_PACKAGE.md, Exit Circuit.
+ *   inputs as declared. The circuit is circuits/NINExitProof.circom, and its
+ *   build puts the four in this order. The full statement is in
+ *   docs/MACI_ENGINEER_PACKAGE.md, Exit Circuit.
  *
  * WHY EACH OF THE FOUR
  *   The leaf says whose exit it is. The caller keeps the proof from being a
@@ -49,8 +49,9 @@ pragma solidity ^0.8.24;
  *
  * WHAT THIS DOES NOT ESTABLISH
  *   That anybody's right to leave is proven. That rests on the circuit and on
- *   the ceremony behind its key, and neither exists. This contract settles
- *   what the proof will be held against and nothing about whether it is sound.
+ *   the ceremony behind its key. The circuit has been read by nobody but its
+ *   author, and the ceremony has one contributor. This contract settles what
+ *   the proof is held against and nothing about whether it is sound.
  */
 
 /// @notice What snarkjs exports for the exit circuit: four public signals

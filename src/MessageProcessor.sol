@@ -40,8 +40,8 @@ pragma solidity ^0.8.24;
  * without a valid proof, and that is what this one does. The circuit is not
  * written. Nothing here should be read as evidence that the constraint exists.
  * A reviewer looking for it must look in the circuit, by name, and today will
- * not find it: circuits/ holds NINCommitment.circom and NINIdentityProof.circom
- * and nothing else.
+ * not find it: circuits/ holds NINCommitment.circom, NINIdentityProof.circom
+ * and NINExitProof.circom, and none of the three reads a message.
  *
  * The second thing it does not do is accept messages. src/Poll.sol does that,
  * and already holds the session window, the cap of twenty messages per

@@ -12,10 +12,15 @@ BeTrueCore/
 ├── circuits/
 │   ├── NINCommitment.circom        — Registration: NIN → commitment
 │   ├── NINIdentityProof.circom     — Voting: Merkle membership + nullifier
+│   ├── NINExitProof.circom         — Exit: the leaf, and who the proof was made for
 │   └── lib/
 │       └── BinaryMerkleTree.circom — Poseidon Merkle tree (helper library)
 └── contracts/
-    └── NINNullifierRegistry.sol    — On-chain ZK proof registry + verifier interface
+    ├── NINNullifierRegistry.sol    — On-chain ZK proof registry + verifier interface
+    ├── Verifier.sol                — Generated from NINIdentityProof, Step 4
+    ├── RegistrationVerifier.sol    — Generated from NINCommitment, Step 4b
+    ├── ExitProofVerifier.sol       — Generated from NINExitProof, Step 4c
+    └── ExitRight.sol               — Stands between the core and ExitProofVerifier
 ```
 
 ---
@@ -170,6 +175,85 @@ person who generates two secrets holds two provable commitments. So this proof
 closes the free entry under a commitment nobody holds the preimages of, and
 Sybil-resistance at L0 stays organisational — name it as organisational
 wherever it is claimed.
+
+---
+
+## Step 2c — Compile NINExitProof Circuit
+
+The circuit of the right to leave. The statement it was written to is in
+`docs/MACI_ENGINEER_PACKAGE.md`, Exit Circuit. **It is written and not
+reviewed:** nobody but its author has read it.
+
+```bash
+circom circuits/NINExitProof.circom \
+  --r1cs \
+  --wasm \
+  --sym \
+  --inspect \
+  -l node_modules \
+  -o build/exit/
+
+# First compilation: 24 December 2026, circom 2.2.3, with --inspect.
+# Measured: 1,037 constraints (489 non-linear + 548 linear), 1,044 wires,
+#   1,545 labels, curve BN254, and the figures the source fixes:
+#   1 public output (identity_commitment),
+#   3 public inputs (caller, core, chain_id),
+#   3 private inputs (nin_preimage, registration_salt, identity_secret).
+# That is NINCommitment and three more: one square for each public input.
+# --inspect raised no CA01 warning: "Everything went okay".
+# No depth enters this circuit either.
+snarkjs r1cs info build/exit/NINExitProof.r1cs
+```
+
+**Check the order of the four before anything is wired.**
+`contracts/ExitRight.sol` hands them over in this order and no other:
+
+```bash
+head -4 build/exit/NINExitProof.sym
+# 1,1,71,main.identity_commitment
+# 2,2,71,main.caller
+# 3,3,71,main.core
+# 4,4,71,main.chain_id
+```
+
+**Check that both circuits make the same leaf.** The two Poseidon layers are
+written out in each of them, so nothing but this comparison keeps them equal.
+On 24 December 2026 it was run over 227 triples, the edges of the field among
+them, and the two circuits and circomlibjs agreed on every one.
+
+```javascript
+// needs build/commitment/ from Step 2b and build/exit/ from this step
+const { wtns } = require("snarkjs");
+const { randomBytes } = require("crypto");
+
+const field = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+const any = () => (BigInt("0x" + randomBytes(40).toString("hex")) % field).toString();
+
+(async () => {
+  for (let i = 0; i < 200; i++) {
+    const secrets = { nin_preimage: any(), registration_salt: any(), identity_secret: any() };
+    const registration = { type: "mem" };
+    const exit = { type: "mem" };
+    await wtns.calculate(secrets,
+      "build/commitment/NINCommitment_js/NINCommitment.wasm", registration);
+    await wtns.calculate({ ...secrets, caller: any(), core: any(), chain_id: any() },
+      "build/exit/NINExitProof_js/NINExitProof.wasm", exit);
+    const a = (await wtns.exportJson(registration))[1];
+    const b = (await wtns.exportJson(exit))[1];
+    if (a !== b) throw new Error("the two circuits disagree on a leaf");
+  }
+  console.log("200 leaves, all equal");
+  process.exit(0);
+})();
+```
+
+**What circomspect says about it, and why it stays.** circomspect 0.9.0 reports
+no error, three warnings CS0017 and three notes CS0004, all on the three
+squares. CS0017 says that a square is used in one constraint only. That is so
+on purpose: the square is there to put its public input into a constraint and
+is read by nothing. CS0004 is its standing reminder that field arithmetic can
+wrap, and here nothing is concluded from the value of a square. Any other
+finding is new and has to be read.
 
 ---
 
@@ -346,9 +430,10 @@ unrecorded in the very file that holds the key. Do not rename the
 committed `contracts/Verifier.sol`: no name here carries cryptographic weight,
 and that file is already tested and referenced by name.
 
-**One ptau for both circuits.** By the rule of Step 3 — the smallest degree
-whose 2^k covers the count — 1,034 constraints need degree 11 where the voting
-circuit needs 14, so `pot15_final.ptau` covers both with room to spare.
+**One ptau for all three circuits.** By the rule of Step 3 — the smallest degree
+whose 2^k covers the count — 1,034 constraints here and 1,037 in the exit
+circuit need degree 11 where the voting circuit needs 14, so
+`pot15_final.ptau` covers all three with room to spare.
 
 **The ceremony note of Step 3 applies here unchanged,** and for this circuit it
 reads: a single Phase 2 contributor can forge a proof for a commitment whose
@@ -366,6 +451,85 @@ constructor argument of `BeTrueCoreCore` and there is no setter for it — a
 setter would be a role able to point registration at a verifier that accepts
 anything. So this verifier is deployed before the core contract, and a
 constructor given the zero address is refused outright.
+
+---
+
+## Step 4c — Generate ExitProofVerifier.sol
+
+The same commands once more, over the exit circuit. Run them after Step 2c.
+
+```bash
+snarkjs groth16 setup \
+  build/exit/NINExitProof.r1cs \
+  pot15_final.ptau \
+  keys/NINExitProof_0000.zkey
+
+# Required. Without a contribution the setup is cryptographically unsafe.
+snarkjs zkey contribute \
+  keys/NINExitProof_0000.zkey \
+  keys/NINExitProof_0001.zkey \
+  --name="BeTrueCore exit contribution" -v
+
+snarkjs zkey verify \
+  build/exit/NINExitProof.r1cs \
+  pot15_final.ptau \
+  keys/NINExitProof_0001.zkey           # expect: ZKey Ok!
+
+snarkjs zkey export verificationkey \
+  keys/NINExitProof_0001.zkey \
+  keys/exit_vkey.json
+
+snarkjs zkey export solidityverifier \
+  keys/NINExitProof_0001.zkey \
+  contracts/ExitProofVerifier.sol
+```
+
+**Then rename the contract, and rename nothing else,** for the reason given in
+Step 4b: change the single declaration line to `contract ExitProofVerifier {`
+and put the hand-written header back above it.
+
+**Keep `keys/NINExitProof_0001.zkey`.** It is the proving key and not a secret.
+Without it no new proof can be made for this verifier, and both have to be
+issued again. `keys/` is ignored by git, so the repository does not keep it.
+
+**The ceremony note of Step 3 applies here as well,** and for this circuit it
+reads: whoever holds the one Phase 2 contribution can make a proof for any leaf
+without knowing what it was made from, and so ask for the exit of anybody. That
+is acceptable for a test and not for a community. Before the first real
+participant Phase 2 is run again, open to anyone and with its transcript
+published, and the verifier deployed is the one from that run.
+
+**Where the address goes.** Into the constructor of `contracts/ExitRight.sol`,
+and the address of ExitRight into `setExitVerifier` of the core, once and for
+good. The verifier is never wired to the core directly: it answers a question
+of another shape, and every request would revert.
+
+**The proof in the tests.** `test/ExitProof.t.sol` carries one real proof. It
+was made for four values, and a new circuit or a new key needs a new one:
+
+```javascript
+const { groth16 } = require("snarkjs");
+
+(async () => {
+  const { proof, publicSignals } = await groth16.fullProve(
+    {
+      // identity 1 of test/RegistrationFixtures.sol: test data, no secret
+      nin_preimage: "123456789",
+      registration_salt: "987654321",
+      identity_secret: "555555555",
+      caller:   BigInt("0xA11").toString(),
+      core:     BigInt("0x8bBC3514477d75EC797BBe4e19d7961660Bb849c").toString(),
+      chain_id: "31337",
+    },
+    "build/exit/NINExitProof_js/NINExitProof.wasm",
+    "keys/NINExitProof_0001.zkey"
+  );
+  // Take the numbers from here and not from the proof itself: this call puts
+  // the coordinates of the second point in the order Solidity reads them.
+  console.log(await groth16.exportSolidityCallData(proof, publicSignals));
+  process.exit(0);
+})();
+```
 
 ---
 
@@ -545,7 +709,8 @@ cast send "$CORE_ADDRESS" "commitRegistrationsToTree(uint256)" 0 \
 rows are not merely confidential: together they are the participant's entry
 ticket. Anyone holding `nin_preimage`, `registration_salt` and
 `identity_secret` builds a valid proof and enters the session in that
-participant's place. The nullifier is `Poseidon(identity_secret, session_id)`
+participant's place, or builds an exit proof and takes that participant out of
+the community. The nullifier is `Poseidon(identity_secret, session_id)`
 and is therefore the same value whoever computes it, so the registry records
 one entry and cannot tell which of the two produced it. A coercer who obtains
 these three values has no need to watch the participant at all.

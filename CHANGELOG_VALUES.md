@@ -29,6 +29,19 @@ Adds nothing about people. It is a contract address. A reader who has
 `ExitVerifierSet` needs it for the second step: the event leads to ExitRight,
 and this leads from there to the verifier and the key inside it.
 
+### The exit proof itself, an argument of requestExit
+
+In `contracts/ExitProofVerifier.sol` and `circuits/NINExitProof.circom`. No field,
+event or getter was added. It is recorded because the proof is a new thing that
+people will publish by sending it.
+
+Publishes that whoever made the proof knew the three values behind the leaf, and
+the four signals it was made for: the leaf, the caller, the core and the chain.
+
+Adds nothing beside the call that carries it. All four are readable from that
+call without the proof. No value from inside the circuit is among them, and
+there is no label that would outlive the request.
+
 ## 22 December 2026, the status distribution
 
 ### mapping(Status => uint256) public statusCount — what it counts
@@ -118,8 +131,9 @@ Publishes the address of the check on the right to leave, once, when it is
 wired.
 
 Adds nothing about people. It is a contract address, and a reader needs it to
-know what the right to leave was checked against. The check itself is a named
-place, and no circuit and no verifier have been issued for it.
+know what the right to leave was checked against. The check itself was a named
+place when this was written. A circuit and a verifier for it came on 24 December
+2026; see the entry of that day.
 
 ## 27 November 2026, task F9
 

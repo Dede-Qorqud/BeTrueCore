@@ -35,9 +35,10 @@ BeTrueCore L1 Layer
 │   ├── Tally.sol               — aggregates final results with ZK proof [NOT WRITTEN]
 │   ├── Verifier.sol            — verifies the voting circuit's proofs on-chain, 3 public signals [written 25.11.2026]
 │   ├── RegistrationVerifier.sol — verifies the registration circuit's proofs on-chain, 1 public signal [written 25.11.2026]
+│   ├── ExitProofVerifier.sol   — verifies the exit circuit's proofs on-chain, 4 public signals
+│                                 [written 24.12.2026; the circuit is not reviewed]
 │   └── ExitRight.sol           — what a proof of the right to leave is held against,
-│                                 4 public signals [written; the exit circuit and
-│                                 its verifier behind it are not]
+│                                 stands between the core and ExitProofVerifier.sol [written]
 ├── Lit Protocol MPC            — threshold key management for coordinator [Phase 2]
 ├── ZK Nullifier Registry       — prevents double-voting across sessions
 │                                 (contracts/NINNullifierRegistry.sol) [written]
@@ -265,13 +266,14 @@ circuit proves membership and derives a session-bound nullifier; encryption of
 the choice happens on the participant's device, and `Poll.sol` carries the
 ciphertext. Nullifier freshness is checked on-chain, not in the circuit.
 
-### Exit Circuit — the right to leave [NOT WRITTEN]
+### Exit Circuit — the right to leave [WRITTEN 24.12.2026, NOT REVIEWED]
 
-What waits for it is written and under tests. `requestExit` in
-`src/BeTrueCoreCore.sol` hands the leaf, the caller and the proof to
-`contracts/ExitRight.sol`, which hands the verifier of this circuit the proof
-and four public signals. The circuit is the piece that is missing, and this
-section says what it has to be.
+`circuits/NINExitProof.circom`, with `contracts/ExitProofVerifier.sol` exported
+from it. `requestExit` in `src/BeTrueCoreCore.sol` hands the leaf, the caller
+and the proof to `contracts/ExitRight.sol`, which hands that verifier the proof
+and four public signals. This section said what the circuit had to be before it
+was written, and it is what a reviewer holds it against. Nobody but its author
+has read it. Until somebody else has, the right to leave is not proven.
 
 Inputs (private):
 
@@ -304,7 +306,10 @@ leaf, and made it for this address, this core and this chain.
 
 What it does NOT prove, and must not be described as proving: who the person
 is, or that they were not leaned on. Whoever holds the three values can leave
-by that leaf, as whoever holds a key can use it.
+by that leaf, as whoever holds a key can use it. Nor that the person still wants
+to leave: the proof has no date and cannot be called back, so one made for the
+address of somebody who carries the request stays good in that person's hands
+until it is used.
 
 What must not be built into it:
 
@@ -327,11 +332,11 @@ for a test network and not for a community.
 
 Done means:
 
-- [ ] The circuit compiles under `--inspect` with no CA01 warning, and its constraint count is recorded in `circuits/COMPILE.md`
-- [ ] The commitment it computes equals the one `circuits/NINCommitment.circom` computes from the same three values
-- [ ] The verifier exported from it stands behind `contracts/ExitRight.sol` in a test, and a real proof queues an exit
-- [ ] The same proof is refused when any one of the four signals is changed, one test for each
-- [ ] The registration proof of the same person is refused
+- [x] The circuit compiles under `--inspect` with no CA01 warning, and its constraint count is recorded in `circuits/COMPILE.md` — 24.12.2026, 1,037 constraints
+- [x] The commitment it computes equals the one `circuits/NINCommitment.circom` computes from the same three values — 24.12.2026, 227 triples, `circuits/COMPILE.md` Step 2c
+- [x] The verifier exported from it stands behind `contracts/ExitRight.sol` in a test, and a real proof queues an exit — `test/ExitProof.t.sol`
+- [x] The same proof is refused when any one of the four signals is changed, one test for each — `test/ExitProof.t.sol`
+- [x] The registration proof of the same person is refused — `test/ExitProof.t.sol`
 - [ ] The circuit is read by somebody who did not write it
 
 ### Tally Proof Circuit (Groth16)
@@ -448,7 +453,7 @@ const voteOptionTreeDepth = 2;
 
 - [ ] Deploy the anti-collusion contracts: `src/Poll.sol`, then `src/MessageProcessor.sol` once its transition verifier exists, and `Tally.sol` once it is written. There are no factories here and the three names this line used to carry were a leftover from MACI's own layout: Poll holds every poll in one contract, and MessageProcessor keeps one state per session in one contract. MessageProcessor takes the Poseidon below, the core, its transition verifier and the coordinator, all at deployment and none of them with a setter, so it is deployed after the core and after that verifier
 - [ ] Configure Lit Protocol MPC for coordinator key
-- [ ] Deploy ZK verifier contracts (Groth16) — there are two, and they are not interchangeable: `contracts/Verifier.sol` for the voting circuit, three public signals, and `contracts/RegistrationVerifier.sol` for the registration circuit, one. See `circuits/COMPILE.md`, Steps 4 and 4b
+- [ ] Deploy ZK verifier contracts (Groth16) — there are three, and they are not interchangeable: `contracts/Verifier.sol` for the voting circuit, three public signals, `contracts/RegistrationVerifier.sol` for the registration circuit, one, and `contracts/ExitProofVerifier.sol` for the exit circuit, four. See `circuits/COMPILE.md`, Steps 4, 4b and 4c
 - [ ] Deploy BeTrueCoreCore with the coordinator address and the address of `contracts/RegistrationVerifier.sol` — the verifier is a constructor argument with no setter behind it, so it is deployed first and cannot be changed afterwards; a zero address is refused at deployment rather than at the first registration
 - [ ] Deploy circomlib's two-input Poseidon from its generated bytecode — the tree below hashes with it, and it must be the same Poseidon the circuits use. The recipe is in `test/PoseidonT3Bytecode.sol`
 - [ ] Deploy `contracts/CompositionTree.sol` with that hasher and with BeTrueCoreCore as its registrar — the core's address is a constructor argument, so the core is deployed first and this order cannot be reversed
@@ -457,7 +462,7 @@ const voteOptionTreeDepth = 2;
 - [ ] Point the registry at Poll.sol (setPoll) — until this is done, verifyAndRegister reverts with OnlyPoll and nobody can enter a session
 - [ ] THERE IS NO STEP FOR WRITING A ROOT, and no function to call: `updateMerkleRoot` was removed on 28 November 2026 together with the root it wrote. Nothing has to be done after a registration batch for proofs to keep verifying, and REGISTRATION IS NOT FROZEN for the duration of a session — asking stays open and the request waits in the queue, the tree is written once the session has been finalized and credited, and a proof built at the start of a session is as good at its end
 - [ ] Carry the rule through to the participant, at both ends, which is a different thing from the freeze that used to be here: someone who registers while a session is open is registered at once and joins from the next session, and someone who asks to leave stays a participant of this session and leaves from the next one. The application tells them so at the moment of asking — both are confirmed when the current session ends. This is not a limitation of the chain but the shape of the architecture: the roster is fixed when a session opens (`src/IBeTrueCore.sol`, Session) because a set must be closed before mutual observation begins. Do not let a late registrant be counted into a session whose roster was already taken, and do not drop a leaver from the roster of a session that is still owed its credit
-- [ ] Wire the right to leave into the core (setExitVerifier). Deploy the verifier of the exit circuit first, then `contracts/ExitRight.sol` with its address, then wire the address of ExitRight and not of the verifier. It can be set ONCE, and an address with no code behind it is refused. Until it is set nobody can ask to leave, so a community is not opened to real participants before this step is done. It waits on the exit circuit, which is not written
+- [ ] Wire the right to leave into the core (setExitVerifier). Deploy `contracts/ExitProofVerifier.sol` first, then `contracts/ExitRight.sol` with its address, then wire the address of ExitRight and not of the verifier. It can be set ONCE, and an address with no code behind it is refused. Until it is set nobody can ask to leave, so a community is not opened to real participants before this step is done. It waits on two things: a reader of the exit circuit who did not write it, and a Phase 2 ceremony open to anyone, because the one contributor of the test key could ask for the exit of anybody
 - [ ] Write the queue into the tree on a cadence, not after each request. While only entries wait, commitRegistrationsToTree does it. Once an exit is among them that call reverts with "Exit path missing", and commitQueueToTree is the one to use: it takes the Merkle path of each leaving leaf, in queue order. Neither call takes a list of people: the places are drawn from the core's own queue, from the front, in the order they were asked for, so the role chooses when and never who. A call per request would show an observer one person entering or leaving alone, which is what the batching is for
 - [ ] Deploy EthicalMatrix and populate 736 cells
 - [ ] Deploy HarmonyAgent connected to EthicalMatrix, then register it in EthicalMatrix (setHarmonyAgent)
