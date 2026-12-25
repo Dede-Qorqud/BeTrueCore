@@ -100,7 +100,7 @@ hash or a proof, but text — and the text is written by participants.
 
 | Data | Direction | Format | Guarantee |
 |------|-----------|--------|-----------|
-| Session records of a finalised session | L4 → L5 | archive read, aggregate | Read-only gateway; its schema contains no write endpoint |
+| Session records | L4 → L5 | archive read, aggregate | Read-only gateway; its schema contains no write endpoint. The three Strategists read after the tally and before finalization, because the Harmony Agent draws on the other two and `finalizeSession` takes its report. The Analysts and the Sentinels read a finalised session |
 | Proof records | L4 → L5 | archive read | Read-only gateway |
 | VWU snapshot | L4 → L5 | aggregate | No individual choice is reachable through this channel |
 | Dilemma text of the session | off-chain → L5 | text | None. The chain holds a commitment to the text, not the text |
