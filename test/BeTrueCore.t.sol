@@ -463,22 +463,21 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
     }
 
     function test_Core_OpenSession() public {
-        bytes32 dilemma_hash = keccak256("Should the community allocate budget to education or infrastructure?");
-
         // Opening a session is behind onlyCoordinator, and the coordinator is
         // the address passed to the constructor in setUp — not the deployer.
         vm.prank(coordinator);
-        uint256 session_id = core.openSession(dilemma_hash, 3600);
+        uint256 session_id = core.openSession(
+            _three("Should the community allocate budget to education or infrastructure?"),
+            3600
+        );
 
         assertTrue(session_id > 0, "Session ID should be positive");
         assertTrue(core.isSessionActive(session_id), "Session should be active after opening");
     }
 
     function test_Core_SessionInactiveAfterTimeLock() public {
-        bytes32 dilemma_hash = keccak256("Test dilemma");
-
         vm.prank(coordinator);
-        uint256 session_id = core.openSession(dilemma_hash, 3600);
+        uint256 session_id = core.openSession(_three("Test dilemma"), 3600);
 
         // Warp past time lock
         vm.warp(block.timestamp + 3601);
@@ -486,23 +485,39 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
         assertFalse(core.isSessionActive(session_id), "Session should be inactive after time lock");
     }
 
-    /// @dev Helper: a Panorama of three rows over a roster of two participants.
-    ///      The head of the Panorama — the roster — is not stored: it is these
-    ///      three counts added together, and these three sums added together,
-    ///      and finalizeSession refuses a result where that does not hold.
-    function _panorama(uint256 session_id, uint256 base)
-        internal pure returns (IBeTrueCore.SessionResult memory)
+    /// @dev The three dilemmas of a session, told apart by one word. The first
+    ///      is the one these tests act on; the other two only have to be there.
+    function _three(string memory name)
+        internal pure returns (bytes32[SESSION_DILEMMAS] memory hashes)
     {
-        return IBeTrueCore.SessionResult({
-            session_id:          session_id,
-            count_option_a:      1,
-            total_weight_a:      base,
-            count_option_b:      1,
-            total_weight_b:      base,
-            count_silent:        0,
-            total_weight_silent: 0,
-            zk_proof_hash:       keccak256("valid_zk_proof")
+        hashes[0] = keccak256(bytes(name));
+        hashes[1] = keccak256(abi.encodePacked(name, ", second"));
+        hashes[2] = keccak256(abi.encodePacked(name, ", third"));
+    }
+
+    /// @dev Two sides on the first dilemma; on the other two nobody chose. The
+    ///      silent row is not here because it is not submitted.
+    function _tally(
+        uint256 count_a,
+        uint256 weight_a,
+        uint256 count_b,
+        uint256 weight_b
+    ) internal pure returns (IBeTrueCore.SessionTally memory tally) {
+        tally.dilemmas[0] = IBeTrueCore.DilemmaTally({
+            count_option_a: count_a,
+            total_weight_a: weight_a,
+            count_option_b: count_b,
+            total_weight_b: weight_b
         });
+        tally.zk_proof_hash = keccak256("valid_zk_proof");
+    }
+
+    /// @dev Helper: over a roster of two participants, one on each side of the
+    ///      first dilemma and nobody on either side of the other two.
+    function _panorama(uint256 base)
+        internal pure returns (IBeTrueCore.SessionTally memory)
+    {
+        return _tally(1, base, 1, base);
     }
 
     /// @dev An empty report: no cells read on that side, so the map has nothing
@@ -535,11 +550,23 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
         });
     }
 
+    /// @dev The same report on the first dilemma and nothing read on the others.
+    function _onFirst(IBeTrueCore.AgentReport memory first)
+        internal pure
+        returns (IBeTrueCore.AgentReport[SESSION_DILEMMAS] memory reports)
+    {
+        reports[0] = first;
+        reports[1] = _noReport();
+        reports[2] = _noReport();
+    }
+
     /// @dev Finalize with nothing reported on either side.
-    function _finalize(uint256 session_id, IBeTrueCore.SessionResult memory r)
+    function _finalize(uint256 session_id, IBeTrueCore.SessionTally memory tally)
         internal
     {
-        core.finalizeSession(session_id, r, _noReport(), _noReport());
+        core.finalizeSession(
+            session_id, tally, _onFirst(_noReport()), _onFirst(_noReport())
+        );
     }
 
     /// @dev Helper: register two participants, write them into the tree, and
@@ -557,21 +584,21 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
         core.commitRegistrationsToTree(0);
 
         vm.prank(coordinator);
-        session_id = core.openSession(keccak256("Test dilemma"), 3600);
+        session_id = core.openSession(_three("Test dilemma"), 3600);
     }
 
     function test_Core_VerdictIsUndeterminedBeforeFinalization() public {
         vm.prank(coordinator);
-        uint256 session_id = core.openSession(keccak256("Test dilemma"), 3600);
+        uint256 session_id = core.openSession(_three("Test dilemma"), 3600);
 
         IBeTrueCore.Session memory s = core.getSession(session_id);
         assertEq(
-            uint8(s.verdict_option_a),
+            uint8(s.verdict_option_a[0]),
             uint8(IBeTrueCore.Verdict.UNDETERMINED),
             "An unmeasured session must read as UNDETERMINED, never as RED or GREEN"
         );
         assertEq(
-            uint8(s.verdict_option_b),
+            uint8(s.verdict_option_b[0]),
             uint8(IBeTrueCore.Verdict.UNDETERMINED),
             "An unmeasured session must read as UNDETERMINED, never as RED or GREEN"
         );
@@ -592,45 +619,54 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
         vm.prank(coordinator);
         core.finalizeSession(
             session_id,
-            _panorama(session_id, base),
-            _report(6,  2, 50, IBeTrueCore.Verdict.YELLOW),
-            _report(12, 4, 90, IBeTrueCore.Verdict.GREEN)
+            _panorama(base),
+            _onFirst(_report(6,  2, 50, IBeTrueCore.Verdict.YELLOW)),
+            _onFirst(_report(12, 4, 90, IBeTrueCore.Verdict.GREEN))
         );
 
         IBeTrueCore.Session memory s = core.getSession(session_id);
         assertTrue(s.finalized, "Session should be finalized");
         assertEq(
-            uint8(s.verdict_option_a),
+            uint8(s.verdict_option_a[0]),
             uint8(IBeTrueCore.Verdict.YELLOW),
             "Option A carries the colour the map gives from its cell"
         );
         assertEq(
-            uint8(s.verdict_option_b),
+            uint8(s.verdict_option_b[0]),
             uint8(IBeTrueCore.Verdict.GREEN),
             "Option B carries the colour the map gives from its cell"
         );
         assertTrue(
-            uint8(s.verdict_option_a) != uint8(s.verdict_option_b),
+            uint8(s.verdict_option_a[0]) != uint8(s.verdict_option_b[0]),
             "Each side carries its own colour, not one colour for the whole session"
         );
     }
+
     function test_Core_PanoramaRowsAccountForTheRoster() public {
+        uint256 session_id = _sessionOverTwo();
         uint256 base = vwuEngine.VWU_BASE();
-        IBeTrueCore.SessionResult memory result = _panorama(1, base);
+        vm.warp(block.timestamp + 3601);
+
+        vm.prank(coordinator);
+        _finalize(session_id, _panorama(base));
 
         // Silence covers those who entered and chose neither option AND those
-        // who did not take part at all, so the three rows account for the whole
-        // roster — by people and by weight alike.
-        assertEq(
-            result.count_option_a + result.count_option_b + result.count_silent,
-            2,
-            "The three counts must add up to the roster"
-        );
-        assertEq(
-            result.total_weight_a + result.total_weight_b + result.total_weight_silent,
-            2 * base,
-            "The three sums must add up to the weight of the roster"
-        );
+        // who did not take part at all, so the three rows of every dilemma
+        // account for the whole roster — by people and by weight alike.
+        IBeTrueCore.SessionResult memory result = core.getSessionResult(session_id);
+        for (uint256 d = 0; d < SESSION_DILEMMAS; d++) {
+            IBeTrueCore.DilemmaResult memory rows = result.dilemmas[d];
+            assertEq(
+                rows.count_option_a + rows.count_option_b + rows.count_silent,
+                2,
+                "The three counts must add up to the roster"
+            );
+            assertEq(
+                rows.total_weight_a + rows.total_weight_b + rows.total_weight_silent,
+                2 * base,
+                "The three sums must add up to the weight of the roster"
+            );
+        }
     }
 
     function test_Core_FinalizeBeforeTimeLockFails() public {
@@ -639,7 +675,7 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
 
         vm.prank(coordinator);
         vm.expectRevert("Time lock not reached");
-        _finalize(session_id, _panorama(session_id, base));
+        _finalize(session_id, _panorama(base));
     }
 
     function test_Core_RosterIsFixedWhenSessionOpens() public {
@@ -652,7 +688,7 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
         core.commitRegistrationsToTree(0);
 
         vm.prank(coordinator);
-        uint256 session_id = core.openSession(keccak256("Test dilemma"), 3600);
+        uint256 session_id = core.openSession(_three("Test dilemma"), 3600);
 
         // A registration arriving while the session is open belongs to the
         // next session, not to this one.
@@ -668,7 +704,7 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
         );
     }
 
-    function test_Core_FinalizeRejectsRowsThatMissTheRoster() public {
+    function test_Core_FinalizeRejectsSidesLargerThanTheRoster() public {
         bytes memory zk_proof = _registrationProof1();
 
         vm.prank(participant);
@@ -678,24 +714,15 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
         core.commitRegistrationsToTree(0);
 
         vm.prank(coordinator);
-        uint256 session_id = core.openSession(keccak256("Test dilemma"), 3600);
+        uint256 session_id = core.openSession(_three("Test dilemma"), 3600);
         vm.warp(block.timestamp + 3601);
 
-        // One participant in the roster, but the rows account for none.
-        IBeTrueCore.SessionResult memory result = IBeTrueCore.SessionResult({
-            session_id:          session_id,
-            count_option_a:      0,
-            total_weight_a:      0,
-            count_option_b:      0,
-            total_weight_b:      0,
-            count_silent:        0,
-            total_weight_silent: 0,
-            zk_proof_hash:       keccak256("proof")
-        });
+        // One participant in the roster, but the two sides hold two.
+        uint256 base = vwuEngine.VWU_BASE();
 
         vm.prank(coordinator);
-        vm.expectRevert("Rows do not account for the roster");
-        _finalize(session_id, result);
+        vm.expectRevert("Sides exceed the roster");
+        _finalize(session_id, _panorama(base));
     }
 
     function test_Core_ParticipationMustCoverTheRoster() public {
@@ -706,16 +733,7 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
 
         // One chose, one stayed silent. Both are in the roster, so both carry
         // weight in the rows.
-        IBeTrueCore.SessionResult memory result = IBeTrueCore.SessionResult({
-            session_id:          session_id,
-            count_option_a:      1,
-            total_weight_a:      base,
-            count_option_b:      0,
-            total_weight_b:      0,
-            count_silent:        1,
-            total_weight_silent: base,
-            zk_proof_hash:       keccak256("proof")
-        });
+        IBeTrueCore.SessionTally memory result = _tally(1, base, 0, 0);
 
         vm.prank(coordinator);
         _finalize(session_id, result);
@@ -754,7 +772,7 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
         vm.warp(block.timestamp + 3601);
 
         vm.prank(coordinator);
-        _finalize(session_id, _panorama(session_id, base));
+        _finalize(session_id, _panorama(base));
 
         bytes32[] memory roster = new bytes32[](2);
         int256[]  memory deltas = new int256[](2);
@@ -791,10 +809,8 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
     // ─────────────────────────────────────────────────────────────
 
     function test_NullifierPreventsDoubleVote() public {
-        bytes32 dilemma_hash = keccak256("Test dilemma");
-
         vm.prank(coordinator);
-        uint256 session_id = core.openSession(dilemma_hash, 3600);
+        uint256 session_id = core.openSession(_three("Test dilemma"), 3600);
 
         bytes32 nullifier      = keccak256("unique_nullifier_1");
         bytes memory enc_choice = hex"deadbeef";
@@ -815,10 +831,8 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
         // nullifier for one session, the first call spends it, and a second
         // call carrying it is refused — see test_NullifierPreventsDoubleVote.
         // Changing a standing choice lives in Poll.publishMessage, not here.
-        bytes32 dilemma_hash = keccak256("Test dilemma");
-
         vm.prank(coordinator);
-        uint256 session_id = core.openSession(dilemma_hash, 3600);
+        uint256 session_id = core.openSession(_three("Test dilemma"), 3600);
 
         vm.startPrank(participant);
         core.submitChoice(session_id, hex"01", keccak256("nullifier_key_1"));

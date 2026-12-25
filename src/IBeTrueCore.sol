@@ -1,6 +1,22 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+// How many dilemmas one ordinary session carries: always three, the TOP-3
+// agenda the community selected in the session before. One session holds all
+// three over one roster, one snapshot and one credit. Declared here once and
+// imported by every file that sizes an array with it. VWUEngine.sol publishes
+// the same number as AGENDA_TOPICS, and a test holds the two together.
+//
+// It is the number of an ordinary session and not a limit of the protocol. The
+// Research screen (WHITEPAPER.md 5.4) carries as many dilemmas as were posted,
+// each with a Panorama of its own, and nothing in this package implements it.
+// It would need a session of its own.
+//
+// A dilemma is named inside a session by its position, 0, 1 or 2, in the order
+// the hashes were handed to openSession. Every event that speaks of one dilemma
+// carries that position.
+uint256 constant SESSION_DILEMMAS = 3;
+
 /// @title IBeTrueCore
 /// @notice Core interface for BeTrueCore — cryptographic infrastructure for
 ///         sovereign collective decision-making
@@ -86,8 +102,8 @@ interface IBeTrueCore {
     ///      Declared identically in EthicalMatrix.sol. The two must carry the
     ///      same values in the same order: a session's verdict crosses from
     ///      there into the permanent archive through this interface.
-    ///      One session carries two verdicts, not one — see Session and
-    ///      SessionResult below.
+    ///      One dilemma carries two verdicts, not one, and a session carries
+    ///      three dilemmas — see Session below.
     enum Verdict {
         UNDETERMINED, // nothing was measurable · not a judgement
         RED,          // Ematch < 0.4 · integrity threshold breached
@@ -130,9 +146,13 @@ interface IBeTrueCore {
         uint256 last_session;         // Timestamp of last session
     }
 
-    /// @notice Session record — the dilemma, its time window, the roster fixed
-    ///         for it, and its verdicts
-    /// @dev Two verdicts, one per option, because the traffic light is applied
+    /// @notice Session record — the three dilemmas, the time window, the one
+    ///         roster fixed for all of them, and the verdicts
+    /// @dev Three dilemmas over one roster. The position in each array below is
+    ///      the position of the dilemma, and it is the same in all of them and
+    ///      in SessionResult.
+    ///
+    ///      Two verdicts per dilemma, one per option, because the traffic light is applied
     ///      to each side of the dilemma separately — Option A and Option B
     ///      alike. Equal application means one measure — the same 736-point map
     ///      and the same thresholds — not one colour. On the Panorama the sides
@@ -153,6 +173,8 @@ interface IBeTrueCore {
     ///      take part at all, so the silent row is the roster less the two
     ///      sides, and without a fixed roster it could not be computed — nor
     ///      could a reader verify that the three rows account for everyone.
+    ///      It is one roster for all three dilemmas: the head of the Panorama
+    ///      is a single line, and only the rows beneath it are per dilemma.
     ///
     ///      Whoever registers while a session is open is registered, and joins
     ///      from the next session: this one closed its roster before they
@@ -167,8 +189,8 @@ interface IBeTrueCore {
     ///
     ///      Those two figures publish nothing new. The number of registered
     ///      participants is already emitted on every registration, and the
-    ///      weight of the roster follows from the three sums of any session's
-    ///      result. What they add is a fixed point to check those against.
+    ///      weight of the roster follows from the three sums of any one dilemma
+    ///      of a session's result. What they add is a fixed point to check those against.
     ///
     ///      roster_root is the third part of the snapshot, and the one a third
     ///      party checks a membership proof against. It is the root of the
@@ -185,23 +207,65 @@ interface IBeTrueCore {
     ///      belonged to which session, so that a later root cannot be presented
     ///      as the one a past session was decided on.
     struct Session {
-        bytes32 dilemma_hash;         // 32-byte commitment to the dilemma text; see AUTHORITY_CHAIN.md §13
+        bytes32[SESSION_DILEMMAS] dilemma_hashes; // 32-byte commitment to each dilemma text; see AUTHORITY_CHAIN.md §13
         uint256 start_time;           // Session open timestamp
         uint256 end_time;             // Time lock — after this, choices are final
         uint256 roster_count;         // Participants registered when the session opened
         uint256 roster_weight;        // Σ VWU of that roster, at that moment
         uint256 roster_root;          // Root of the composition tree at that moment — kept for ever
         bool    finalized;            // Whether anti-collusion coordinator has published the result
-        Verdict verdict_option_a;     // Option A as the map reads it — computed by the chain
-        Verdict verdict_option_b;     // Option B as the map reads it — computed by the chain
+        Verdict[SESSION_DILEMMAS] verdict_option_a; // Option A of each dilemma as the map reads it — computed by the chain
+        Verdict[SESSION_DILEMMAS] verdict_option_b; // Option B of each dilemma as the map reads it — computed by the chain
     }
+
+    /// @notice What the coordinator submits for one dilemma: the two sides and
+    ///         nothing else
+    /// @dev Silence has no field here, and that is the point of the struct. The
+    ///      contract holds the roster, so the silent row is its own
+    ///      subtraction and not a figure anyone hands in.
+    struct DilemmaTally {
+        uint256 count_option_a;       // participants choosing OPTION_A
+        uint256 total_weight_a;       // Σ VWU of participants choosing OPTION_A
+        uint256 count_option_b;       // participants choosing OPTION_B
+        uint256 total_weight_b;       // Σ VWU of participants choosing OPTION_B
+    }
+
+    /// @notice What the coordinator submits for a session: three tallies and
+    ///         one proof hash
+    /// @dev One hash, because it is one vote. A participant sends one ballot
+    ///      carrying an answer to all three dilemmas (see Message in
+    ///      IBeTrueCoreAntiCollusion.sol), so there is one set of messages to
+    ///      process and one tally to prove.
+    struct SessionTally {
+        DilemmaTally[SESSION_DILEMMAS] dilemmas;
+        bytes32 zk_proof_hash;        // Hash of ZK correctness proof from coordinator
+    }
+
+    /// @notice One dilemma of the Panorama, as numbers: three rows, six figures
+    /// @dev The two sides are the coordinator's figures. The silent row is
+    ///      computed by BeTrueCoreCore.finalizeSession, by people and by weight:
+    ///      silence = roster less (Option A + Option B). It is computed for
+    ///      each dilemma on its own, since the same person may choose on one
+    ///      and stay silent on another. What the figures disclose is stated at
+    ///      SessionResult below.
+    struct DilemmaResult {
+        uint256 count_option_a;       // participants choosing OPTION_A
+        uint256 total_weight_a;       // Σ VWU of participants choosing OPTION_A
+        uint256 count_option_b;       // participants choosing OPTION_B
+        uint256 total_weight_b;       // Σ VWU of participants choosing OPTION_B
+        uint256 count_silent;         // roster less the two sides, in people
+        uint256 total_weight_silent;  // roster less the two sides, in weight
+    }
+
     /// @notice Session result after coordinator finalization — the Panorama,
     ///         as numbers
-    /// @dev What the six figures disclose, stated in full here because this is
-    ///      where they are declared. Audit lenses B4 and B8.
+    /// @dev What the six figures of a dilemma disclose, stated in full here
+    ///      because this is where a session's figures are gathered. Audit
+    ///      lenses B4 and B8.
     ///
     ///      What they are for. The Panorama carries the roster total at its
-    ///      head — all participants, as a count and as a sum of weight — and
+    ///      head — all participants, as a count and as a sum of weight, one
+    ///      line for all three dilemmas — and, for each dilemma,
     ///      three rows below it: Option A, Option B, silence. Each of the three
     ///      carries a count and, beside it, a sum of weight. The head is not
     ///      stored: the roster is the three counts added together and the
@@ -210,12 +274,12 @@ interface IBeTrueCore {
     ///
     ///      What counts as silence, and why it is wider than it looks. Silence
     ///      covers two kinds of participant at once: those who entered the
-    ///      session and chose neither option, and those who did not take part
+    ///      session and chose neither option of this dilemma, and those who did not take part
     ///      in this session at all. Both are in the fixed roster, so both are
     ///      in this row — which is why count_silent cannot be summed from the
-    ///      messages submitted. It is the roster less the two sides, and it
-    ///      therefore depends on the roster being fixed for the session and
-    ///      known to whoever computes this result.
+    ///      messages submitted. It is the roster less the two sides, and the
+    ///      contract computes it from the roster it fixed when the session
+    ///      opened.
     ///
     ///      Silence carries weight like any other state — a participant of
     ///      high standing may stay silent — and that weight is added to neither
@@ -247,6 +311,12 @@ interface IBeTrueCore {
     ///      sum but not a count fall away. In a large community the question
     ///      need not resolve uniquely; in a small one it usually does, and
     ///      across a run of sessions the consistent assignment narrows to one.
+    ///      Three dilemmas in one session sharpen this and it is named rather
+    ///      than left to be noticed: one roster with one set of weights is now
+    ///      cut three ways three times, so a session gives three such questions
+    ///      over the same numbers where it gave one. What the figures still do
+    ///      not say is that a row of one dilemma and a row of another are the
+    ///      same people. No figure joins two dilemmas.
     ///      What the chain never supplies is whose commitment is whose: there
     ///      is no name anywhere in it, and no list of communities or of people.
     ///      Where participants already know one another, that link comes from
@@ -272,12 +342,7 @@ interface IBeTrueCore {
     ///      docs/AUTHORITY_CHAIN.md §11.
     struct SessionResult {
         uint256 session_id;
-        uint256 count_option_a;       // participants choosing OPTION_A
-        uint256 total_weight_a;       // Σ VWU of participants choosing OPTION_A
-        uint256 count_option_b;       // participants choosing OPTION_B
-        uint256 total_weight_b;       // Σ VWU of participants choosing OPTION_B
-        uint256 count_silent;         // participants who stayed silent
-        uint256 total_weight_silent;  // Σ VWU of those who stayed silent
+        DilemmaResult[SESSION_DILEMMAS] dilemmas; // in the order the session opened with
         bytes32 zk_proof_hash;        // Hash of ZK correctness proof from coordinator
     }
 
@@ -350,7 +415,8 @@ interface IBeTrueCore {
     ///      after stage B, and whatever unifies them decides which of the two
     ///      behaviours this path keeps.
     /// @param session_id Active session ID
-    /// @param encrypted_choice Encrypted choice. Receipt-freeness holds inside
+    /// @param encrypted_choice Encrypted ballot: one answer per dilemma of the
+    ///        session, silence included, in one ciphertext. Receipt-freeness holds inside
     ///        the protocol perimeter, for a participant who holds their own
     ///        key; it does not hold against observation at the moment of
     ///        choosing, nor against a key held by someone else
@@ -366,47 +432,49 @@ interface IBeTrueCore {
     // SESSION FUNCTIONS
     // ─────────────────────────────────────────────────────────────
 
-    /// @notice Open a new session with a dilemma
-    /// @dev Fixes the roster for this session: the number of registered
+    /// @notice Open a new session with the three dilemmas of the agenda
+    /// @dev Each hash is required: a zero stands for no text at all, and Poll
+    ///      refuses it as well. Fixes the roster for this session: the number of registered
     ///      participants and the sum of their weight are written into the
     ///      Session record here and never again. Registrations that arrive
     ///      while the session is open take effect from the next one.
-    /// @param dilemma_hash 32-byte commitment to the dilemma text (AUTHORITY_CHAIN.md §13)
+    /// @param dilemma_hashes 32-byte commitment to each dilemma text (AUTHORITY_CHAIN.md §13)
     /// @param duration_seconds Session duration before time lock
     function openSession(
-        bytes32 dilemma_hash,
+        bytes32[SESSION_DILEMMAS] calldata dilemma_hashes,
         uint256 duration_seconds
     ) external returns (uint256 session_id);
 
     /// @notice Finalize a session after time lock (coordinator only)
-    /// @dev The three rows of the result must account for the roster fixed at
-    ///      open: the counts add up to roster_count and the sums to
-    ///      roster_weight. The contract checks this before it accepts the
-    ///      result. The check is arithmetic over figures it already holds and
-    ///      proves nothing about who stood where — but a result that drops a
-    ///      participant, or adds one who was not in the roster, no longer
-    ///      passes unnoticed.
+    /// @dev The coordinator submits the two sides of each dilemma. The contract
+    ///      computes the silent row itself, by people and by weight, from the
+    ///      roster fixed at open, and refuses a dilemma whose two sides hold
+    ///      more than that roster. The three rows therefore account for the
+    ///      roster by construction. The check is arithmetic and proves nothing
+    ///      about who stood where. In particular a choice the coordinator
+    ///      leaves out does not disappear: it turns up as silence, and only a
+    ///      proof of the tally would show that it was a choice.
     ///
     ///      Where the verdict comes from, since 29 November 2026. The two
-    ///      reports carry the cells of the 736-point map the agent read on
-    ///      each side. Finalization hands them to HarmonyAgent, which applies
+    ///      reports of each dilemma carry the cells of the 736-point map the
+    ///      agent read on each side. Finalization hands them to HarmonyAgent, which applies
     ///      the map's rule to them, and the verdicts it returns are the ones
     ///      the session keeps. A verdict is therefore no longer submitted:
-    ///      this result carries no field for one, and the agent's own
+    ///      the tally carries no field for one, and the agent's own
     ///      conclusion travels inside the report, where it is recorded as
     ///      testimony beside the computed verdict rather than taken for it.
     ///      Until this revision the submitted verdicts were stored and
     ///      compared with nothing, so a coordinator could recompute one
     ///      verdict and finalize another with no check noticing.
     /// @param session_id Session to finalize
-    /// @param result Aggregated result with ZK correctness proof
-    /// @param report_a What the agent read on Option A
-    /// @param report_b What the agent read on Option B
+    /// @param tally The two sides of each dilemma, with one proof hash
+    /// @param reports_a What the agent read on Option A of each dilemma
+    /// @param reports_b What the agent read on Option B of each dilemma
     function finalizeSession(
         uint256 session_id,
-        SessionResult calldata result,
-        AgentReport   calldata report_a,
-        AgentReport   calldata report_b
+        SessionTally calldata tally,
+        AgentReport[SESSION_DILEMMAS] calldata reports_a,
+        AgentReport[SESSION_DILEMMAS] calldata reports_b
     ) external;
 
     // ─────────────────────────────────────────────────────────────

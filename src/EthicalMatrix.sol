@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import {SESSION_DILEMMAS} from "./IBeTrueCore.sol";
+
 /// @title EthicalMatrix
 /// @notice Stores the 736-point ethical priority map (23 Asilomar Principles × 32 TDSH parameters)
 /// @dev Part of BeTrueCore Developer Package v0.3
@@ -140,8 +142,10 @@ contract EthicalMatrix {
     // EVENTS
     // ─────────────────────────────────────────────────────────────
 
-   /// @notice A matrix cell was triggered during a session
-    /// @dev Keyed by session, never by participant. The verdict is collective.
+   /// @notice A matrix cell was triggered by one dilemma of a session
+    /// @dev Keyed by session and dilemma, never by participant. The dilemma is
+    ///      its position in the session, from 0: without it the cells of three
+    ///      questions would stand in one heap. The verdict is collective.
     ///      Naming a participant here would publish which ethical question that
     ///      person's judgement touched — a sharper disclosure than any rating.
     ///
@@ -162,6 +166,7 @@ contract EthicalMatrix {
     ///      SessionResult in IBeTrueCore.sol is dimensionality, not a new path.
     event CellTriggered(
         uint256 indexed session_id,
+        uint8   indexed dilemma,
         uint8   asilomar_id,
         uint8   tdsh_id,
         /// @dev Published at a resolution of one unit in a hundred, per cell,
@@ -378,6 +383,7 @@ contract EthicalMatrix {
     ///      Without this restriction any address could forge audit events.
     function triggerCell(
         uint256 session_id,
+        uint8 dilemma,
         uint8 asilomar_id,
         uint8 tdsh_id,
         uint8 ematch_score
@@ -389,10 +395,12 @@ contract EthicalMatrix {
         // exist. The returned key is not needed here; the call is made for the
         // check. The score is bounded for the same reason — this event
         // documents a resolution of one unit in a hundred, and uint8 admits 255.
+        // The dilemma is bounded too: a session has three and no fourth.
         _cellKey(asilomar_id, tdsh_id);
         require(ematch_score <= 100, "Ematch score out of range");
+        require(dilemma < SESSION_DILEMMAS, "Dilemma out of range");
 
         Verdict verdict = computeVerdict(ematch_score);
-        emit CellTriggered(session_id, asilomar_id, tdsh_id, ematch_score, verdict);
+        emit CellTriggered(session_id, dilemma, asilomar_id, tdsh_id, ematch_score, verdict);
     }
 }

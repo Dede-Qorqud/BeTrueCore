@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import {SESSION_DILEMMAS} from "./IBeTrueCore.sol";
+
 /*
  * ═════════════════════════════════════════════════════════════════════════════
  * BeTrueCore — IBeTrueCoreAntiCollusion.sol
@@ -34,19 +36,27 @@ pragma solidity ^0.8.24;
  *
  * CORE PROPERTY — RECEIPT-FREENESS
  * ─────────────────────────────────
- * A participant can change their binary choice before the time lock, up to
+ * One message is one ballot: an answer to each of the session's three
+ * dilemmas, silence included. A later ballot replaces the earlier one whole.
+ * A participant can change their ballot before the time lock, up to
  * the per-participant cap in PollConfig.max_messages — not without bound. The
  * cap is part of this property and not a detail beside it: once it is spent,
- * the choice standing at that moment is the final one. Only the final choice
+ * the ballot standing at that moment is the final one. Only the final ballot
  * counts. No intermediate choice can serve as proof of what was chosen — all
  * intermediate states are equally plausible. Buying a STATED choice is
  * therefore pointless while the cap lasts: the seller can state anything and
  * change it afterwards. Buying the MESSAGE KEY is not — see the limit below.
  *
- *   Choice 1 (T=0):   EncMsg(key_1, OPTION_A)
- *   Choice 2 (T=30):  EncMsg(key_2, OPTION_B)   ← key_1 invalidated
- *   Choice 3 (T=45):  EncMsg(key_3, OPTION_A)   ← key_2 invalidated
- *   TIME LOCK (T=60): only OPTION_A via key_3 counted
+ *   Ballot 1 (T=0):   EncMsg(key_1, [A, silent, silent])
+ *   Ballot 2 (T=30):  EncMsg(key_2, [B, silent, silent])  ← key_1 invalidated
+ *   Ballot 3 (T=45):  EncMsg(key_3, [B, silent, A])       ← key_2 invalidated
+ *   TIME LOCK (T=60): only [B, silent, A] via key_3 counted
+ *
+ * Why one ballot and not three votes. Three votes would mean three entries,
+ * each in the open, and whoever stayed out of one of them would be seen to
+ * have stayed silent on that dilemma. A ballot always has all three answers in
+ * it, so the chain shows that a ballot came and not what it left unanswered.
+ * The silence of someone who sent no ballot at all is visible as before.
  *
  * The limit of this property, stated plainly. What it hides is the content
  * of each message. What it does not hide is the diagram above: three calls
@@ -101,6 +111,11 @@ pragma solidity ^0.8.24;
  * ═════════════════════════════════════════════════════════════════════════════
  */
 
+// The most actions one participant has in a session, over all seven steps: the
+// prompt, the three agenda choices and the three dilemma choices, changes of
+// mind included. Poll refuses a poll that would allow more ballots than this.
+uint256 constant MAX_SESSION_ACTIONS = 20;
+
 /// @title IBeTrueCoreAntiCollusion
 /// @notice Interface for BeTrueCore's L1 anti-collusion layer (Circom/Groth16 MACI pattern)
 interface IBeTrueCoreAntiCollusion {
@@ -134,20 +149,30 @@ interface IBeTrueCoreAntiCollusion {
     /// @dev Stored as events only — not in contract storage.
     ///      Choice is hidden until coordinator decrypts off-chain.
     struct Message {
-        /// @dev Ciphertext: choice encrypted with coordinator's public key
+        /// @dev Ciphertext: the ballot, encrypted with coordinator's public key
         ///      Coordinator decrypts off-chain after time lock
         ///
-        ///      The plaintext domain is two values and nothing else: Option A
-        ///      or Option B. The field is `bytes` because a ciphertext is, not
+        ///      The ballot is SESSION_DILEMMAS answers in the order of
+        ///      dilemma_hashes, and each answer is one of three values: Option
+        ///      A, Option B or silence. All of them are always present. An
+        ///      unanswered dilemma is written as silence and never left out,
+        ///      and every ballot has to encrypt to one and the same length:
+        ///      a shorter ciphertext would say what the encryption hides. The
+        ///      contract cannot check either, so both are obligations of the
+        ///      application that writes the ballot. It also has to keep the
+        ///      answers already given: the last ballot replaces the one before
+        ///      it whole, and an answer it does not repeat becomes silence.
+        ///
+        ///      The field is `bytes` because a ciphertext is, not
         ///      because the content is open — a participant can place any
         ///      payload here and the chain cannot tell. The obligation is
         ///      therefore on the off-chain processing, in two parts. A
-        ///      plaintext that is not one of the two values is discarded at
+        ///      plaintext that is not such a ballot is discarded whole at
         ///      decryption and counts as no message. And no payload from this
         ///      field, decrypted or raw, is ever passed to a language model.
         ///      The first part keeps a malformed payload out of the tally. The
         ///      second keeps this field from becoming an input surface for the
-        ///      L5 observation agents — which is the one exposure a binary
+        ///      L5 observation agents — which is the one exposure a closed
         ///      channel is otherwise free of, and the reason this layer is not
         ///      where the injection boundary sits. Audit lens B1.
         bytes   encrypted_data;
@@ -166,7 +191,9 @@ interface IBeTrueCoreAntiCollusion {
     ///      Both edges are enforced — see whenActive and isPollActive in
     ///      Poll.sol.
     struct PollConfig {
-        /// @dev A 32-byte commitment to the dilemma text. The text itself is
+        /// @dev One 32-byte commitment to each of the three dilemma texts, in the
+        ///      order the session holds them. What follows is said of each.
+        ///      A 32-byte commitment to the dilemma text. The text itself is
         ///      written by participants — it is a prompt the community
         ///      selected into the session agenda — and it lives off-chain,
         ///      where the L5 observation agents read it. That makes it the
@@ -180,17 +207,25 @@ interface IBeTrueCoreAntiCollusion {
         ///      Open item, recorded in §13: the commitment function and the
         ///      place the text is published are fixed nowhere in the code.
         ///      Audit lens B1.
-        bytes32 dilemma_hash;
+        bytes32[SESSION_DILEMMAS] dilemma_hashes;
         uint256 start_time;       // declared start of the window
         uint256 end_time;         // declared end; start_time + duration
-        /// @dev Anti-spam cap PER PARTICIPANT (default: 20). Note the second
-        ///      thing it caps: re-choice. Receipt-freeness rests on being able
-        ///      to send a later message, and after the twentieth that ability
+        /// @dev Anti-spam cap PER PARTICIPANT (at most 20), counted over the
+        ///      session and not per dilemma: a ballot answers all three, and
+        ///      the contract does not see which answer in it changed.
+        ///      Twenty is the number of actions one participant has in a
+        ///      session over all seven steps — the prompt, the three agenda
+        ///      choices and the three dilemma choices. Only ballots reach this
+        ///      contract, so what it holds is the upper bound; the other steps
+        ///      are counted by the application.
+        ///      Note the second thing it caps: re-choice. Receipt-freeness
+        ///      rests on being able to send a later message, and after the twentieth that ability
         ///      is gone for the rest of the window — a coercer who demands the
         ///      cap be spent in front of him leaves the participant holding a
-        ///      final choice the coercer picked. The cap is needed against
-        ///      spam and the number is a pilot value; the cost is stated here
-        ///      so the trade-off is visible rather than discovered.
+        ///      final ballot the coercer picked, on all three dilemmas at
+        ///      once. The cap is needed against spam and twenty is the number
+        ///      the design set; a poll may set fewer and not more. The cost is
+        ///      stated here so the trade-off is visible rather than discovered.
         ///      Audit lens B6.
         uint256 max_messages;
         uint256 coordinator_pk_x; // coordinator's ECDH public key (x)
@@ -207,10 +242,12 @@ interface IBeTrueCoreAntiCollusion {
         ///      their own weight. What a run of exact sums over a known roster
         ///      yields is set out once, at SessionResult in IBeTrueCore.sol, and
         ///      holds here unchanged. Audit lens B4.
-        uint256 weight_option_a;
-        uint256 weight_option_b;
+        ///      One figure per dilemma, in the order of dilemma_hashes; the same
+        ///      holds for the counts below.
+        uint256[SESSION_DILEMMAS] weight_option_a;
+        uint256[SESSION_DILEMMAS] weight_option_b;
 
-        /// @dev Total number of participants whose final choice was counted.
+        /// @dev Per dilemma: participants whose final ballot chose a side of it.
         ///      This figure is published — in PollFinalized and in the archive.
         ///      What it equals, restated after lens B8: those who chose Option A
         ///      or Option B. Silence is now a recorded state of its own —
@@ -227,15 +264,16 @@ interface IBeTrueCoreAntiCollusion {
         ///      Lens B4 adds what it yields beside its neighbours: the number of
         ///      ParticipantJoined events for the same poll is the number who
         ///      entered, and the difference between that and this figure is the
-        ///      number who entered and left no counted choice. Neither event
+        ///      number who entered and chose neither side of that dilemma. Neither event
         ///      publishes that difference; subtraction does. That difference is
         ///      not the same quantity as the silence published at L2: this one
         ///      counts those who entered the poll and did not complete a choice,
         ///      while L2 counts silence against the fixed set. See
         ///      docs/AUTHORITY_CHAIN.md, §11 and §14.
-        uint256 participant_count;
+        uint256[SESSION_DILEMMAS] participant_count;
 
-        /// @dev Commitment to the full tally. REQUIRED: blinded.
+        /// @dev Commitment to the full tally, all three dilemmas in one.
+        ///      REQUIRED: blinded.
         ///
         ///      Compute it as the hash of the counted choices together with a
         ///      random blinding value drawn per poll. The blinding value is
@@ -275,7 +313,7 @@ interface IBeTrueCoreAntiCollusion {
     /// @notice Emitted when a new poll is opened
     event PollOpened(
         uint256 indexed poll_id,
-        bytes32 indexed dilemma_hash,
+        bytes32[SESSION_DILEMMAS] dilemma_hashes,
         uint256 start_time,
         uint256 end_time
     );
@@ -329,9 +367,9 @@ interface IBeTrueCoreAntiCollusion {
     /// @notice Emitted when the poll is finalized with ZK correctness proof
     event PollFinalized(
         uint256 indexed poll_id,
-        uint256         weight_option_a,
-        uint256         weight_option_b,
-        uint256         participant_count,
+        uint256[SESSION_DILEMMAS] weight_option_a,
+        uint256[SESSION_DILEMMAS] weight_option_b,
+        uint256[SESSION_DILEMMAS] participant_count,
         bytes32         tally_commitment
     );
 
@@ -339,7 +377,7 @@ interface IBeTrueCoreAntiCollusion {
     // COORDINATOR FUNCTIONS
     // ══════════════════════════════════════════════════════════════════════
 
-    /// @notice Open a new poll for a binary dilemma
+    /// @notice Open one poll for the three binary dilemmas of a session
     /// @dev Called by the coordinator. In the design that is a threshold quorum
     ///      on the Lit Protocol network, no person and no single key holder —
     ///      and that is the second trial, not today. Poll.sol lists the Lit
@@ -403,7 +441,7 @@ interface IBeTrueCoreAntiCollusion {
     ///      Choice is NOT stored in contract state — emitted as event only.
     ///      Coordinator reads events off-chain and processes after time lock.
     ///      That processing carries the obligation stated at encrypted_data: a
-    ///      plaintext outside the two permitted values is discarded, and no
+    ///      plaintext that is not a ballot is discarded, and no
     ///      payload from this call reaches a language model. The contract can
     ///      enforce neither, and this is where an implementer reads them.
     ///      This is the call a coercive demand acts on, in both its forms:
