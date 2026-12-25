@@ -27,8 +27,9 @@ One agent of the nine — the Harmony Agent — draws the ethical signal and the
 risk signal together and submits a verdict proposal on the outcome of a
 dilemma: the cells of the 736-point map it found touched, the score it read in
 each, and its own conclusion. The weights belong to the map and not to the
-agent, and the counts of the result travel in the session result rather than
-in this report. `HarmonyAgent.sol` recomputes that
+agent. The counts of the result travel in the session result rather than in
+this report, and the Harmony Agent is not given them: it reads the text of the
+dilemma and of the chosen options. `HarmonyAgent.sol` recomputes that
 verdict from the submitted cells by the map's own rule and stores both — the
 agent's conclusion and its own recomputation — so that any divergence stays
 visible. Since 29.11.2026 that recomputation is the path a session takes:
@@ -421,6 +422,12 @@ write endpoints exist in the MCP server schema. A compromised agent that somehow
 bypassed the `tools` configuration would face a second read-only boundary at the
 gateway. Neither boundary constrains what the agent writes in its report, since
 the report is not a tool call.
+
+What `read_session_data` returns to the Harmony Agent leaves out the counts of
+the result: how many chose Option A, chose Option B or stayed silent. They have
+no bearing on a colour and are shown on the Panorama. Withholding them is an
+organisational guarantee, kept by the coordinator and at this gateway, and the
+chain cannot check it.
 
 ---
 

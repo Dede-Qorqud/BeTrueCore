@@ -38,12 +38,17 @@ import "./EthicalMatrix.sol";
 ///
 /// Provenance of the inputs. The weights come from the matrix and are fixed.
 /// The ematch scores do not: the Harmony Agent chooses which cells a dilemma
-/// touches, reads the result of the vote as the Panorama shows it, applies the
-/// map to each side and reports the scores together with its own conclusion. It
-/// is a language model, and a score is testimony, not a measurement taken by
-/// the protocol. The arithmetic below is exact over inputs that are not
-/// themselves guaranteed, so every bound this contract can place on them is
-/// enforced here and not assumed of the sender.
+/// touches, reads the text of the dilemma and of each option that someone
+/// chose, applies the map to each side and reports the scores together with
+/// its own conclusion. It is not given the counts: how many chose Option A,
+/// chose Option B or stayed silent has no bearing on a colour, and those
+/// figures are shown on the Panorama. This contract cannot check that they
+/// were withheld: it is an organisational guarantee, kept by the coordinator
+/// and at the read-only gateway through which the agents read. The agent is a
+/// language model, and a score is testimony, not a measurement taken by the
+/// protocol. The arithmetic below is exact over inputs that are not themselves
+/// guaranteed, so every bound this contract can place on them is enforced here
+/// and not assumed of the sender.
 ///
 /// Why the chain recomputes. The agent submits its conclusion, and this
 /// contract does not take it: it recomputes the verdict from the submitted
@@ -53,7 +58,7 @@ import "./EthicalMatrix.sol";
 /// leaving a trace is what remains available against it. Accepting a finished
 /// verdict would have cost the one property the whole protocol is built for:
 /// a third party being able to check that the threshold was applied honestly.
-/// AI is the notary; the map is what judges.
+/// AI is the notary; the map is what measures.
 ///
 /// Wired since 29 November 2026, and to be read together with the paragraph
 /// above. BeTrueCoreCore.finalizeSession takes the cells the agent reported,
