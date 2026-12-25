@@ -105,7 +105,7 @@ hash or a proof, but text — and the text is written by participants.
 | VWU snapshot | L4 → L5 | aggregate | No individual choice is reachable through this channel |
 | Dilemma text of the session | off-chain → L5 | text | None. The chain holds a commitment to the text, not the text |
 
-**What does NOT cross:** individual choices, participant identities, the values the VWU calculation is composed of, and any write capability whatsoever.
+**What does NOT cross:** individual choices, participant identities, the values the VWU calculation is composed of, and any write capability whatsoever. To the Harmony Agent the counts of the result do not cross either: how many chose Option A, chose Option B or stayed silent. That is an organisational guarantee, kept by the coordinator and at the gateway, and the chain cannot check it.
 
 **Guarantee:** an agent reads what the archive exposes and can change nothing. The orchestrating contract holds no write permission to L0–L4; the pre-built tool set is not declared on the agent, so no shell, file or network tool exists in its session; the gateway exposes read endpoints only.
 
@@ -119,7 +119,7 @@ The agent layer writes to no data structure, but it does produce an output and t
 |------|-----------|--------|-----------|
 | Observation signal | L5 → L2 | JSON signal, one per agent session | Required: validated against a fixed schema in ordinary code before submission. The contract cannot verify that this was done |
 | Cells the Harmony Agent found touched | L5 → L2 | uint8 per matrix cell | Determined by the agent off-chain, outside the chain's view. Coordinates bounded to the 23 × 32 matrix and scores to 0–100 by the receiving contract; refused entries are counted and published |
-| Counts of the result, per side of the dilemma | L2 only | uint256 pairs | Not a crossing from L5 since 29.11.2026: the counts reach the chain in the session result, from the coordinator, and the agent's report carries the cells, their scores and its conclusion. The agent reads the counts from the Panorama; it does not supply them |
+| Counts of the result, per side of the dilemma | L2 only | uint256 pairs | Not a crossing from L5 since 29.11.2026: the counts reach the chain in the session result, from the coordinator, and the agent's report carries the cells, their scores and its conclusion. The agent neither supplies the counts nor is given them: they have no bearing on a colour and are shown on the Panorama |
 | The Harmony Agent's own conclusion | L5 → L2 | Verdict enum per side of the dilemma | Archived as submitted. It is not entered as the verdict: the chain recomputes and archives both |
 
 **What does NOT cross:** any instruction, any write, any influence on a participant's weight, any access to an individual choice.
@@ -133,7 +133,7 @@ The agent layer writes to no data structure, but it does produce an output and t
 | Agent | Reads from | Writes to | Function |
 |-------|-----------|-----------|----------|
 | Analyst × 3 | L4 archive — commitments and proof records | NOTHING | Signal verification |
-| Strategist × 3 | L4 archive — session results and audit log | NOTHING | Ethical signal, risk signal, and the Harmony Agent's verdict proposal |
+| Strategist × 3 | L4 archive — session results and audit log | NOTHING | Ethical signal, risk signal, and the Harmony Agent's verdict proposal, made without the counts |
 | Sentinel × 3 | L4 archive — records of all layers as archived | NOTHING | Security monitoring |
 
 **Constitutional principle:** AI agents have NO write access to any data structure. The principle holds for the register and not for the testimony: no mechanism lets an agent write the author's verdict, and none constrains what the agent says it saw.  
