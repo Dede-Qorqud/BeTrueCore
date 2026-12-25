@@ -379,18 +379,18 @@ protocol exists to defend.
 
 ## Coordinator Security Model
 
-The coordinator is protected by Lit Protocol threshold MPC:
+In the design the coordinator is protected by Lit Protocol threshold MPC. This is not wired yet: at the first trial the role is one address, held by a human operator. The scheme below describes the design, and the line marked Today says what holds now.
 
 ```
 Coordinator key = distributed across N Lit Protocol nodes
 Threshold: k-of-N nodes must agree to decrypt (k < N)
 
 Attack scenario: Coordinator captured
-Result: Coordinator can DENY SERVICE (withhold result)
-        Coordinator CANNOT FALSIFY result
-        (fraudulent ZK proof rejected by on-chain Verifier.sol)
-
-Attack converts: integrity attack → availability attack
+Today:  Coordinator can DENY SERVICE (withhold result)
+        Coordinator can FALSIFY the result
+        (src/Poll.sol stores the tally proof and does not check it)
+Target: the tally verifier is wired and a false result is refused
+        integrity attack → availability attack
 ```
 
 **Who holds the role.** The threshold scheme above bounds what a captured coordinator can do. It says nothing about who the coordinator is, and that question is answered separately. The coordinator is a role held by an address, as is the address registered as the Harmony Agent in the matrix contract. A third stood beside them until 28 November 2026, the address that wrote the Merkle root; it is gone because the chain now computes the root itself from the core's own queue of registrations, and the deployment checklist below already says there is no step for writing a root and no function to call.
