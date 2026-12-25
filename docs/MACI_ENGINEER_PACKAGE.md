@@ -31,7 +31,7 @@ BeTrueCore L1 Layer
 │                                 move without a proof are under 34 tests as of
 │                                 22.12.2026; the transition verifier and the
 │                                 circuit behind it are not written]
-│   ├── Poll.sol                — manages active session (dilemma + time window) [written]
+│   ├── Poll.sol                — manages active session (three dilemmas + time window) [written]
 │   ├── Tally.sol               — aggregates final results with ZK proof [NOT WRITTEN]
 │   ├── Verifier.sol            — verifies the voting circuit's proofs on-chain, 3 public signals [written 25.11.2026]
 │   ├── RegistrationVerifier.sol — verifies the registration circuit's proofs on-chain, 1 public signal [written 25.11.2026]
@@ -55,7 +55,7 @@ BeTrueCore L1 Layer
 
 ```solidity
 // BeTrueCoreCore.sol calls:
-uint256 session_id = openSession(dilemma_hash, duration_seconds);
+uint256 session_id = openSession(dilemma_hashes, duration_seconds); // three hashes
 
 // Poll.sol is deployed simultaneously:
 // Poll.sol tracks: startTime, endTime, maxValues, treeDepths
@@ -74,12 +74,23 @@ Participant → submitChoice(session_id, encrypted_choice, zk_nullifier)
 
 **Key rotation flow:**
 ```
-Choice 1 (T=0):    Participant submits EncMsg(key_1, OPTION_A)
-Choice 2 (T=30):   Participant rotates key: EncMsg(key_2, OPTION_B)
-Choice 3 (T=45):   Participant rotates key: EncMsg(key_3, OPTION_A)
-TIME LOCK (T=60):  Only Choice 3 (OPTION_A via key_3) is valid
-                   Choices 1 and 2 are cryptographically invalidated
+Ballot 1 (T=0):    Participant submits EncMsg(key_1, [A, silent, silent])
+Ballot 2 (T=30):   Participant rotates key: EncMsg(key_2, [B, silent, silent])
+Ballot 3 (T=45):   Participant rotates key: EncMsg(key_3, [B, silent, A])
+TIME LOCK (T=60):  Only Ballot 3 ([B, silent, A] via key_3) is valid
+                   Ballots 1 and 2 are cryptographically invalidated
 ```
+
+**One ballot, three answers.** Decided 25 December 2026. A session carries three
+dilemmas, and a message is a ballot answering all of them: Option A, Option B or
+silence for each, in the order of the session's hashes. The last ballot replaces
+the one before it whole. Three separate polls were set aside, because an entry
+is made in the open and staying out of one poll would show silence on that
+dilemma. Three things follow for whoever writes the application and the circuit.
+Every ballot has to encrypt to the same length, whatever it answers. The
+application keeps the answers already given and repeats them in each new ballot,
+or they become silence. And the state transition carries three answers per leaf,
+not one.
 
 ### Phase 3: Finalization (after time lock)
 
@@ -87,27 +98,27 @@ TIME LOCK (T=60):  Only Choice 3 (OPTION_A via key_3) is valid
 Anti-Collusion Coordinator (Lit Protocol MPC quorum)
         ↓
 1. Process all messages (decrypt with coordinator key)
-2. Tally final choices weighted by VWU — six values, not two:
-   a count and the sum of the weight behind it for OPTION_A,
-   for OPTION_B and for silence. Silence covers those who took
-   part without choosing AND those who did not take part at all,
-   so it is the fixed roster less the two sides — it cannot be
-   summed from submitted messages alone. The roster total the
-   Panorama shows is the sum of the three; store six, not seven.
+2. Tally final ballots weighted by VWU, for each of the three
+   dilemmas: a count and the sum of the weight behind it for
+   OPTION_A and for OPTION_B. Do not submit silence. It covers
+   those who took part without choosing AND those who did not
+   take part at all, so it is the fixed roster less the two
+   sides, and the core subtracts it itself. The roster total
+   the Panorama shows is one for all three dilemmas.
    Do not pass which side is the majority: the chain must not know it
 3. Generate ZK correctness proof (Groth16)
 4. Publish result + proof on-chain
         ↓
 Harmony Agent (one of the nine L5 agents) reads the text of the dilemma
-and of each option that someone chose, determines off-chain which cells
-of the 736-point map the dilemma touches, applies the map to each side
+and of each option that someone chose, for each of the three dilemmas,
+determines off-chain which cells of the 736-point map the dilemma touches, applies the map to each side
 separately, and reports the cells, their scores and its own conclusion —
-one conclusion per side, none for silence. It is not given the six
-values above: neither the counts nor the sums of weight
+one conclusion per side, none for silence. It is not given the
+figures of the result: neither the counts nor the sums of weight
         ↓
-BeTrueCoreCore.finalizeSession(session_id, result, report_a, report_b)
-   the two reports travel in this call. finalizeSession hands them to
-   HarmonyAgent.computeFinalVerdict, which recomputes the verdict from
+BeTrueCoreCore.finalizeSession(session_id, tally, reports_a, reports_b)
+   two reports per dilemma travel in this call, six in all.
+   finalizeSession hands each pair to HarmonyAgent.computeFinalVerdict, which recomputes the verdict from
    the reported cells by the map's own rule, and the verdicts it returns
    are what the session keeps. Both are archived side by side — the
    agent's conclusion and the chain's recomputation — so that any
@@ -444,8 +455,10 @@ The shape of the claim: whoever can punish everyone needs to identify no one. Th
 ```typescript
 // Recommended session configuration
 const pollDuration = 3600;        // 1 hour time window
-const maxMessages = 20;           // max messages PER PARTICIPANT per session
-const maxVoteOptions = 2;         // binary choice only (OPTION_A / OPTION_B)
+const maxMessages = 20;           // max ballots PER PARTICIPANT per session, not per dilemma;
+                                  // twenty actions over all seven steps, and only ballots reach Poll
+const dilemmasPerBallot = 3;      // one ballot answers the whole agenda
+const maxVoteOptions = 2;         // per dilemma: OPTION_A / OPTION_B, or silence
 const intStateTreeDepth = 10;
 const messageTreeDepth = 20;
 const voteOptionTreeDepth = 2;

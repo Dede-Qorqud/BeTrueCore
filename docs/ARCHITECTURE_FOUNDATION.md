@@ -112,7 +112,7 @@ L0–L5 and the four TDSH modules are not competing descriptions — they are di
 
 **TDSH Modules 1–4** (Verification, Ethics, Scaling, Security) describe the measurement system: the four dimensions along which the quality of collective judgment is evaluated in real time. This is the instrument.
 
-Both operate simultaneously. A developer building on BeTrueCore navigates L0–L5. A researcher studying collective judgment reads what the Panorama publishes — the roster total, the three rows of a session outcome, and a verdict on each side of a dilemma — and nothing beyond it: the TDSH modules are the instrument by which a result is read inside the protocol, not a channel out of it. The same system; two lenses.
+Both operate simultaneously. A developer building on BeTrueCore navigates L0–L5. A researcher studying collective judgment reads what the Panorama publishes — the roster total, the three rows of each of the session's dilemmas, and a verdict on each side — and nothing beyond it: the TDSH modules are the instrument by which a result is read inside the protocol, not a channel out of it. The same system; two lenses.
 
 ---
 

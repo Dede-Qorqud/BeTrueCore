@@ -571,7 +571,7 @@ def collect_signals(session_ids: list[str]) -> list[dict]:
 ## Cost Model
 
 For reference during Trial 1 budgeting. A round here is one voting session of
-the protocol — one dilemma, from `openSession` to `finalizeSession` — with the
+the protocol — three dilemmas, from `openSession` to `finalizeSession` — with the
 nine agent sessions above running inside it, one per agent. The code calls the
 same thing `voting_session_id`.
 

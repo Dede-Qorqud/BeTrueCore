@@ -139,7 +139,7 @@ protocol sets no threshold of participation, and none of its contracts checks
 one. Answering a dilemma is not compulsory, silence is a recorded state rather
 than a shortfall, and where nobody chose at all the Panorama publishes exactly
 that and no verdict is issued. What the record carries is the roster fixed
-before the session, the three rows of the outcome, and a verdict on each side —
+before the session, the three rows of each dilemma, and a verdict on each side —
 not an assertion that enough people took part. A relying party that needs a
 threshold applies its own to those figures; the protocol supplies the figures
 and takes no view.
@@ -411,7 +411,7 @@ examine.
 |---|---|---|
 | No Record Isolation | Violated, and openly so: every participant is a distinct leaf, so every record is unique. What follows is the further test the guidelines prescribe — whether a unique record can be matched to the attributes of a real person. It carries no demographic attribute, and the commitment cannot be recomputed by a third party without the device-held secret. | violated; anonymity rests on the further test |
 | No Linkage | Nullifiers do not link one person's sessions, and no community label crosses between communities. Two links remain. The transaction is sent from the participant's own address, so one wallet links that person's sessions regardless of the nullifier scheme; submitting through a third-party relayer does not close this link. Under ERC-4337 the submitted object carries the originating account in its `sender` field — present in the public mempool, in the on-chain `PackedUserOperation`, and in the signed hash — so relaying moves the observable identifier from the fee payer to the account, where it persists across sessions. No primitive closing this link is established here. And the gateway's own record of who verified and when, set beside the published chronology of Merkle root updates, narrows the circle in a small community. | partial correspondence |
-| No Inference | The claim that counts are withheld is withdrawn: it described an earlier design. The Panorama publishes by design: the roster total at its head, as a count of people and a sum of weight, and three rows beneath it — Option A, Option B and silence — each as a count and a sum of weight, with a traffic light on each of the two sides and none on silence. The head is not a fourth figure in the chain: the three rows account for the whole roster, by people and by weight alike, because silence covers those who entered and chose neither option and those who did not take part at all. The roster itself is fixed when the session opens and the contract refuses a result whose rows do not add up to it — which catches a result that drops a participant or adds one, and proves nothing about who stood where. Silence therefore has a figure of its own rather than being inferred, which is the point of publishing it; the consequence that the number who stayed silent is knowable is accepted deliberately, and what stays closed is which participant was silent. Two further quantities make the reconstruction sharper than the sums alone did: individual weights are published one change at a time against each commitment, and the counts now say out of how many people each sum was composed. In a community of a handful of people that is usually enough to resolve who stood where, and the chain supplies no name to attach to it — that link, where it exists, comes from acquaintance outside the protocol. The figures are not removable: they are what the Panorama shows and what lets a third party recompute the result without taking anyone's word for the composition: set equality was established on 28.11.2026, so what the Panorama lets a reader reconstruct is reconstructed against a composition the chain itself can show. | violated by design; see §14 |
+| No Inference | The claim that counts are withheld is withdrawn: it described an earlier design. The Panorama publishes by design: the roster total at its head, as a count of people and a sum of weight, and, for each of the session's three dilemmas, three rows beneath it — Option A, Option B and silence — each as a count and a sum of weight, with a traffic light on each of the two sides and none on silence. The head is not a fourth figure in the chain: the three rows account for the whole roster, by people and by weight alike, because silence covers those who entered and chose neither option and those who did not take part at all. The roster itself is fixed when the session opens and the contract counts silence itself, for each dilemma, as the roster less the two sides, refusing sides that hold more than the roster. That proves nothing about who stood where: a choice left out by the coordinator turns up as silence, and only a proof of the tally would show it. Silence therefore has a figure of its own rather than being inferred, which is the point of publishing it; the consequence that the number who stayed silent is knowable is accepted deliberately, and what stays closed is which participant was silent. Three further quantities make the reconstruction sharper than the sums alone did: individual weights are published one change at a time against each commitment, the counts say out of how many people each sum was composed, and three dilemmas over one roster give three such sets of figures a session where one gave one. In a community of a handful of people that is usually enough to resolve who stood where, and the chain supplies no name to attach to it — that link, where it exists, comes from acquaintance outside the protocol. The figures are not removable: they are what the Panorama shows and what lets a third party recompute the result without taking anyone's word for the composition: set equality was established on 28.11.2026, so what the Panorama lets a reader reconstruct is reconstructed against a composition the chain itself can show. | violated by design; see §14 |
 
 **Voluntariness is not an exemption.** The application is established on a
 voluntary basis, in the form of a non-profit association, and a response to any
@@ -566,14 +566,15 @@ reaching anything but the aggregate it is meant to reach, and they keep its
 refusal from passing unseen.
 
 **What makes a report checkable afterwards.** The session carries a 32-byte
-commitment to the dilemma text, published when the session opens. It fixes
+commitment to the text of each of its three dilemmas, published when the
+session opens. It fixes
 which text was in force, so a report can later be read against the text the
 agent actually read, and a text substituted afterwards does not match. Open
 item: which commitment function is used, and where the text itself is
 published, are not fixed anywhere in the code. Until they are, the commitment
 binds the text the coordinator supplied — not the text the community chose. The
-second half of the same gap: nothing links the dilemma opened at L1 to the one
-opened at L2, and nothing shows that either came from the agenda the community
+second half of the same gap: nothing links the dilemmas opened at L1 to those
+opened at L2, and nothing shows that either set came from the agenda the community
 selected.
 
 **The shape of the claim, stated once.** The protocol does not make an injected
@@ -587,7 +588,7 @@ The corresponding statements in the code are at the input-surface section and
 the constitutional constraint in `docs/L5_MANAGED_AGENTS.md`, at the header
 block and `computeFinalVerdict` in `src/HarmonyAgent.sol`, at `_cellKey` and
 `triggerCell` in `src/EthicalMatrix.sol`, at `encrypted_data` and
-`dilemma_hash` in `src/IBeTrueCoreAntiCollusion.sol`, and at the header block
+`dilemma_hashes` in `src/IBeTrueCoreAntiCollusion.sol`, and at the header block
 and `openSession` in `src/BeTrueCoreCore.sol`.
 
 ---
