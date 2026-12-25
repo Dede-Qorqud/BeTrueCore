@@ -260,9 +260,11 @@ interface IBeTrueCoreAntiCollusion {
         ///      what the field is. Audit lens B4.
         bytes32 tally_commitment;
 
-        /// @dev Groth16 ZK proof that the tally is correct
-        ///      Verified on-chain by Verifier.sol
-        ///      Coordinator can deny service but cannot falsify results
+        /// @dev Groth16 ZK proof that the tally is correct. Not verified on
+        ///      chain yet: neither the tally circuit nor its verifier is
+        ///      written, and src/Poll.sol stores this field as it arrives.
+        ///      Verifier.sol belongs to the voting circuit and does not read
+        ///      it. What this leaves open is at finalizePoll below.
         bytes   zk_tally_proof;
     }
 
@@ -357,8 +359,11 @@ interface IBeTrueCoreAntiCollusion {
     /// @notice Finalize a poll after the time lock
     /// @dev Called by the coordinator after processing all messages off-chain.
     ///      Publishes the result with a ZK correctness proof.
-    ///      Coordinator can DENY SERVICE (withhold result) but cannot FALSIFY —
-    ///      a fraudulent ZK proof is rejected by Verifier.sol.
+    ///      The coordinator can deny service by withholding the result. The
+    ///      design refuses a false result by checking the proof on chain. That
+    ///      check is not wired: src/Poll.sol stores the proof as it arrives,
+    ///      so today a false result would be accepted. See the SECURITY note
+    ///      at finalizePoll in that file.
     /// @param result Poll result including ZK tally proof
     function finalizePoll(PollResult calldata result) external;
 
