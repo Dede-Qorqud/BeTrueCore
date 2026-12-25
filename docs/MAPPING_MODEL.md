@@ -105,7 +105,7 @@ hash or a proof, but text — and the text is written by participants.
 | VWU snapshot | L4 → L5 | aggregate | No individual choice is reachable through this channel |
 | Dilemma text of the session | off-chain → L5 | text | None. The chain holds a commitment to the text, not the text |
 
-**What does NOT cross:** individual choices, participant identities, the values the VWU calculation is composed of, and any write capability whatsoever. To the Harmony Agent the counts of the result do not cross either: how many chose Option A, chose Option B or stayed silent. That is an organisational guarantee, kept by the coordinator and at the gateway, and the chain cannot check it.
+**What does NOT cross:** individual choices, participant identities, the values the VWU calculation is composed of, and any write capability whatsoever. To the Harmony Agent two more things do not cross, the counts of the result and the sums of weight: how many chose Option A, chose Option B or stayed silent, and how much weight stands behind each. That is an organisational guarantee, kept by the coordinator and at the gateway, and the chain cannot check it.
 
 **Guarantee:** an agent reads what the archive exposes and can change nothing. The orchestrating contract holds no write permission to L0–L4; the pre-built tool set is not declared on the agent, so no shell, file or network tool exists in its session; the gateway exposes read endpoints only.
 
