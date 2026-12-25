@@ -136,12 +136,25 @@ include "circomlib/circuits/poseidon.circom";
  *               is bound to it permanently. Registration is the single moment
  *               where that link is strongest.
  *   ⚠ Rotation: changing identity_secret yields a new commitment for the same
- *               NIN. Useful if the secret is compromised — but only if the old
- *               leaf is retired at the same time. Two live leaves for one NIN
- *               means two nullifiers in one session, which is exactly what the
- *               anti-Sybil property of NINIdentityProof.circom rules out.
- *               Retiring a leaf without linking it to the new one is an open
- *               problem; until it is settled, rotation is not offered.
+ *               NIN, and two live leaves for one NIN mean two nullifiers in one
+ *               session, which is exactly what the anti-Sybil property of
+ *               NINIdentityProof.circom rules out. A secret is therefore never
+ *               swapped in place, and three cases take the place of a swap.
+ *               The device is lost and the recovery codes are kept: the
+ *               participant restores the same secret from codes held outside
+ *               the device, one set per community, and nothing on chain
+ *               changes. The codes are the client's work, and no client is in
+ *               this repository.
+ *               The secret is compromised: the participant leaves with a proof
+ *               of NINExitProof.circom and enters again with a fresh pair. The
+ *               weight starts from the non-burnable floor, and in a small
+ *               community the timing may link the two leaves. That circuit has
+ *               been read by nobody but its author, and no exit can be asked
+ *               for on a network yet.
+ *               The device and the codes are both lost: the leaf stays in the
+ *               roster and is counted as silent in every session. Nobody else
+ *               can retire it. A role able to would be able to retire anyone,
+ *               and the architecture has none.
  *               Rotation is the narrow case of a wider one: the circuit binds
  *               a commitment to a triple of numbers, and nothing binds that
  *               triple to a person. Many live leaves can be built from freely
