@@ -98,10 +98,12 @@ Anti-Collusion Coordinator (Lit Protocol MPC quorum)
 3. Generate ZK correctness proof (Groth16)
 4. Publish result + proof on-chain
         ↓
-Harmony Agent (one of the nine L5 agents) determines off-chain which
-cells of the 736-point map the outcome touches, applies the map to each
-side of the dilemma separately, and reports the cells, their scores and
-its own conclusion — one conclusion per side, none for silence
+Harmony Agent (one of the nine L5 agents) reads the text of the dilemma
+and of each option that someone chose, determines off-chain which cells
+of the 736-point map the dilemma touches, applies the map to each side
+separately, and reports the cells, their scores and its own conclusion —
+one conclusion per side, none for silence. It is not given the six
+values above: neither the counts nor the sums of weight
         ↓
 BeTrueCoreCore.finalizeSession(session_id, result, report_a, report_b)
    the two reports travel in this call. finalizeSession hands them to
