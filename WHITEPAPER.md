@@ -98,7 +98,7 @@ L5  AI Agents   Analyst × 3 + Strategist × 3 + Sentinel × 3
 | Agent | Reads | Decides | Function |
 |---|---|---|---|
 | Analyst × 3 | L4 archive — commitments and proof records | NEVER | Signal verification |
-| Strategist × 3 | L4 archive — session results and audit log | NEVER | Ethical signal, risk signal, and the Harmony Agent's verdict proposal |
+| Strategist × 3 | L4 archive — session results and audit log | NEVER | Ethical signal, risk signal, and the Harmony Agent's verdict proposal, made without the counts |
 | Sentinel × 3 | L4 archive — records of all layers as archived | NEVER | Security monitoring |
 
 Every row reads one and the same channel. No agent reaches a layer directly:
@@ -284,7 +284,7 @@ The observer principle is not a declaration of intent. It is an architectural pr
 | Agent | Reads | Decides | Function |
 |---|---|---|---|
 | Analyst × 3 | L4 archive — commitments and proof records | NEVER | Signal verification |
-| Strategist × 3 | L4 archive — session results and audit log | NEVER | Ethical signal, risk signal, and the Harmony Agent's verdict proposal |
+| Strategist × 3 | L4 archive — session results and audit log | NEVER | Ethical signal, risk signal, and the Harmony Agent's verdict proposal, made without the counts |
 | Sentinel × 3 | L4 archive — records of all layers as archived | NEVER | Security monitoring |
 
 The channel is the same for all three and it is the only one — the read-only
@@ -294,7 +294,7 @@ A compromised Analyst sees ZK commitments — but cannot write to the VWU. A cap
 
 A fourth scenario belongs beside these three, and the three do not cover it: an agent that is not compromised at all, but steered by the text it was given to read. It writes nothing, alters nothing, and reports something that did not happen. That is the subject of 5.8.
 
-**What the verdict is, and who computes it.** One agent of the nine — the Harmony Agent — reads the outcome of a dilemma, determines off-chain which cells of the 736-point map that outcome touches, and applies the map to each side separately. What it submits on-chain is its working: the cells, the score it read in each, and its own conclusion. The weights belong to the map and not to the agent, and the counts of the result travel in the session result rather than in this report. The design does not take that conclusion on trust: `HarmonyAgent.sol` recomputes the verdict from the submitted cells by the map's own rule and records both — the agent's conclusion and the chain's recomputation, side by side — so that any divergence between them stays visible to a reader instead of being settled silently in favour of either. What the session keeps is the chain's recomputation, and the agent's conclusion is kept beside it as testimony. This is what `NEVER` in the Decides column means in practice: the agent has the standing of a witness whose testimony is checked, not of a judge whose finding is entered.
+**What the verdict is, and who computes it.** One agent of the nine — the Harmony Agent — reads the text of a dilemma and of each option that someone chose, determines off-chain which cells of the 736-point map the dilemma touches, and applies the map to each side separately. It is not given the counts: how many chose Option A, chose Option B or stayed silent has no bearing on a colour, and those figures are shown on the Panorama. That they were withheld is an organisational guarantee, not something the chain can check. What it submits on-chain is its working: the cells, the score it read in each, and its own conclusion. The weights belong to the map and not to the agent, and the counts of the result travel in the session result rather than in this report. The design does not take that conclusion on trust: `HarmonyAgent.sol` recomputes the verdict from the submitted cells by the map's own rule and records both — the agent's conclusion and the chain's recomputation, side by side — so that any divergence between them stays visible to a reader instead of being settled silently in favour of either. What the session keeps is the chain's recomputation, and the agent's conclusion is kept beside it as testimony. This is what `NEVER` in the Decides column means in practice: the agent has the standing of a witness whose testimony is checked, not of a judge whose finding is entered.
 
 **What this does not reach.** Since 29.11.2026 finalization takes its verdicts from that computation: `finalizeSession` in `BeTrueCoreCore.sol` hands the reported cells to `HarmonyAgent.computeFinalVerdict` and stores what it returns, so a conclusion submitted beside them changes nothing and a coordinator can no longer finalize a verdict of its own choosing. What the chain checks is that the map's rule was applied to the cells it was given — never that those cells are the right ones. An agent steered by the text it read can still move a result by naming different cells, and the cells are testimony for the same reason the conclusion is. The requirements table of `docs/AUTHORITY_CHAIN.md`, §14, records the recomputation as established on 29.11.2026; the limit stated here belongs to the reading of a dilemma rather than to the finalization path, and is carried in `docs/MAPPING_MODEL.md`.
 
