@@ -142,8 +142,13 @@ abstract contract ExitHarness is Test, RegistrationFixtures {
     }
 
     function _open() internal returns (uint256 session_id) {
+        bytes32[SESSION_DILEMMAS] memory dilemmas;
+        dilemmas[0] = keccak256("first dilemma");
+        dilemmas[1] = keccak256("second dilemma");
+        dilemmas[2] = keccak256("third dilemma");
+
         vm.prank(coordinator);
-        session_id = core.openSession(keccak256("dilemma"), DURATION);
+        session_id = core.openSession(dilemmas, DURATION);
     }
 
     function _noReport() internal pure returns (IBeTrueCore.AgentReport memory) {
@@ -155,31 +160,21 @@ abstract contract ExitHarness is Test, RegistrationFixtures {
         });
     }
 
-    /// @dev The first half of ending a session: the three rows account for
-    ///      the roster fixed at open, everyone silent, and the result is
-    ///      finalized. Nobody is credited yet, so for the tree the session
-    ///      is not over.
+    /// @dev The first half of ending a session: nobody chose on any of the
+    ///      three dilemmas, so the chain writes the whole roster into the
+    ///      silent rows, and the result is finalized. Nobody is credited yet,
+    ///      so for the tree the session is not over.
     function _finalizeOnly(uint256 session_id) internal {
-        IBeTrueCore.Session memory s = core.getSession(session_id);
+        IBeTrueCore.SessionTally memory tally;
+        tally.zk_proof_hash = keccak256("proof");
+
+        IBeTrueCore.AgentReport[SESSION_DILEMMAS] memory none;
+        for (uint256 d = 0; d < SESSION_DILEMMAS; d++) none[d] = _noReport();
 
         vm.warp(block.timestamp + DURATION + 1);
 
         vm.prank(coordinator);
-        core.finalizeSession(
-            session_id,
-            IBeTrueCore.SessionResult({
-                session_id:          session_id,
-                count_option_a:      0,
-                total_weight_a:      0,
-                count_option_b:      0,
-                total_weight_b:      0,
-                count_silent:        s.roster_count,
-                total_weight_silent: s.roster_weight,
-                zk_proof_hash:       keccak256("proof")
-            }),
-            _noReport(),
-            _noReport()
-        );
+        core.finalizeSession(session_id, tally, none, none);
     }
 
     /// @dev End a session the way the community ends one: finalized, then
