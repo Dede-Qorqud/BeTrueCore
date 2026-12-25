@@ -528,9 +528,17 @@ contract Poll is IBeTrueCoreAntiCollusion {
     ///   4. Tallying VWU-weighted results
     ///   5. Generating Groth16 ZK tally proof
     ///
-    ///   SECURITY: Coordinator can DENY SERVICE (not finalize) but cannot
-    ///   FALSIFY the result — a fraudulent ZK proof is rejected by Verifier.sol.
-    ///   Attack converts integrity attack → availability attack.
+    ///   SECURITY, as this file stands. The coordinator can deny service by
+    ///   refusing to finalize. It can also publish a tally this contract does
+    ///   not check: result.zk_tally_proof is accepted without verification,
+    ///   which is the Phase 2 item at the end of this block and in the STUB
+    ///   NOTICE at the head of the file. Until that verification is wired, an
+    ///   integrity attack is not converted into an availability attack. It
+    ///   stays an integrity attack.
+    ///   What bounds a result today is arithmetic one level up.
+    ///   BeTrueCoreCore.finalizeSession requires the three rows to account for
+    ///   the roster the session fixed when it opened, and its own note says
+    ///   what that is worth: a result built on false rows still passes.
     ///
     ///   TODO(ERC-8281): Before emitting PollFinalized, call ERC-8281 to issue
     ///   the L3 two-point time-lock commitment (reveal point):
