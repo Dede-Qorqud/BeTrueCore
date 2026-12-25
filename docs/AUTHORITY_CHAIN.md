@@ -280,9 +280,13 @@ holds two provable commitments, and no proof on this path tells those from two
 made by two people. See the first two rows of the table in §14.
 
 What the report is, said once: an input. One of the nine — the Harmony Agent —
-reads the result of the vote as the Panorama shows it, chooses which cells of
-the 736-point map the dilemma touches, applies the map to each side of the
-dilemma separately, and submits the cells, the scores and its own conclusion.
+reads the text of the dilemma and of each option that someone chose, selects
+the cells of the 736-point map the dilemma touches, applies the map to each
+side of the dilemma separately, and submits the cells, the scores and its own
+conclusion. It is not given the counts: how many chose Option A, chose
+Option B or stayed silent has no bearing on a colour, and those figures are
+shown on the Panorama. That they were withheld is an organisational guarantee
+and nothing on chain proves it.
 `HarmonyAgent.sol` does not take that conclusion: it recomputes the verdict
 from the submitted cells and scores and records both, side by side, so that any
 divergence between them stays in the archive permanently. Since 29.11.2026 that
@@ -513,9 +517,10 @@ a verdict, a participant's weight, or the membership of a session. Injection
 does not become action here, because at this layer there is no action to take.
 
 **What it does change.** The content of the report. The nine agents return
-signals; the Harmony Agent reads the result of the vote, selects the cells the
-dilemma touches and submits the scores with its own conclusion; `HarmonyAgent.sol`
-recomputes the verdict from those cells and scores and records both. A
+signals; the Harmony Agent reads the text of the dilemma and of the chosen
+options, selects the cells the dilemma touches and submits the scores with its
+own conclusion; `HarmonyAgent.sol` recomputes the verdict from those cells and
+scores and records both. A
 successful injection changes what an agent says it observed — the cells it
 names and the scores it reports — and the failure that follows is a false
 account of a true record, not a forged record. What the recomputation
