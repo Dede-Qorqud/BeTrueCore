@@ -1041,6 +1041,13 @@ contract BeTrueCoreCore is IBeTrueCore {
         // running a session whose snapshot came from nothing.
         require(address(compositionTree) != address(0), "Composition tree not set");
 
+        // Sessions run one at a time. The next one opens only after the
+        // previous one has been finalized and credited, because the credit
+        // still moves the weights this function is about to snapshot. The
+        // cost: a session the coordinator leaves unfinished holds back every
+        // session after it, and this contract has no way to cancel one.
+        require(!_sessionInProgress(), "Previous session not finished");
+
         sessionCounter++;
         session_id = sessionCounter;
 
@@ -1062,24 +1069,14 @@ contract BeTrueCoreCore is IBeTrueCore {
             // observation begins. The figures a session opens with are the
             // figures the Panorama accounts for.
             //
-            // What this snapshot assumes, and what nothing here enforces.
-            // roster_weight is the live sum at the moment of opening, and
+            // What this snapshot assumes, and what holds it. roster_weight is
+            // the live sum at the moment of opening, and
             // applySessionParticipation moves that same sum when it credits a
-            // session. Nothing in this contract requires the previous session
-            // to have been credited before a new one opens, and nothing stops
-            // two sessions being open at once. Open a session before the
-            // previous one is credited and this snapshot stops matching the
-            // balances the engine holds: finalizeSession will then refuse
-            // every honest result for it, because the check compares the three
-            // sums against a figure the crediting has since moved past, and
-            // the session cannot be closed at all. Sessions are therefore to
-            // be run one at a time — opened only after the previous one has
-            // been finalized and credited. That is an operating rule, not a
-            // guarantee of this file. The contract now keeps a per-session
-            // "credited" flag, and uses it for one thing only: the tree is
-            // not written until it is set. Making openSession refuse while
-            // the previous session is uncredited would be a further revision,
-            // and is not made here.
+            // session. A snapshot taken before the previous session was
+            // credited would stop matching the balances the engine holds, and
+            // finalizeSession would then refuse the honest result. The check
+            // at the top of this function rules that out: a session opens only
+            // after the previous one has been finalized and credited.
             roster_count:  compositionTree.size(),
             roster_weight: rosterWeightTotal,
             // The third part of the snapshot, and the one a third party checks
