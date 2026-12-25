@@ -23,6 +23,11 @@ import "./EthicalMatrix.sol";
 /// small minority is not thereby wrong. The matrix does not choose sides; it
 /// measures both, and says so separately.
 ///
+/// A session carries three dilemmas, and each is measured by a call of its own.
+/// Every record a call leaves names the session and the dilemma, by its
+/// position in the session, so no colour can be read as belonging to another
+/// question asked on the same day.
+///
 /// The two are keyed by option, never by majority and minority. This contract
 /// is never told which side was larger, and that is what makes equal
 /// application a property rather than a promise: a verdict computed in
@@ -177,14 +182,14 @@ contract HarmonyAgent {
     // EVENTS
     // ─────────────────────────────────────────────────────────────
 
-    /// @notice Emitted after each verdict computation
-    /// @dev Keyed by session. The verdict belongs to the collective decision,
+    /// @notice Emitted after each verdict computation, once per dilemma
+    /// @dev Keyed by session and dilemma. The verdict belongs to the collective decision,
     ///      not to a person. No field records which side anyone stood on:
     ///      with the session result public, such a field would disclose the
     ///      individual choice it is the whole architecture's job to protect.
     ///
     ///      aggregate_score is published at a resolution of one unit on a
-    ///      0-100 scale, once per session, beside a roster that is public.
+    ///      0-100 scale, once per dilemma, beside a roster that is public.
     ///      Read alone it says nothing about a person. Read as a series,
     ///      against the cells triggered for the same session in EthicalMatrix,
     ///      it adds a further dimension to the reconstruction described at
@@ -194,6 +199,7 @@ contract HarmonyAgent {
     ///      Audit lens B4.
     event VerdictComputed(
         uint256 indexed session_id,
+        uint8   indexed dilemma,
         uint256 aggregate_score_a,
         EthicalMatrix.Verdict verdict_a,
         uint256 cells_activated_a,
@@ -214,6 +220,7 @@ contract HarmonyAgent {
     ///      reader has to infer from a missing record is "no data".
     event AgentConclusionRecorded(
         uint256 indexed session_id,
+        uint8   indexed dilemma,
         EthicalMatrix.Verdict agent_verdict_a,
         EthicalMatrix.Verdict computed_verdict_a,
         EthicalMatrix.Verdict agent_verdict_b,
@@ -245,6 +252,7 @@ contract HarmonyAgent {
     ///      set is recognisable as one.
     event ReportEntriesRejected(
         uint256 indexed session_id,
+        uint8   indexed dilemma,
         uint256 cells_out_of_range_a,
         uint256 scores_out_of_range_a,
         uint256 cells_out_of_range_b,
@@ -286,31 +294,33 @@ contract HarmonyAgent {
         uint256 scores_out_of_range;
     }
 
-    /// @notice Compute the weighted Ematch verdict of each side of a session
+    /// @notice Compute the weighted Ematch verdict of each side of one dilemma
     /// @dev No majority flag reaches this contract, by design — see the header.
     ///      Both sides go through the same internal routine, so neither can be
     ///      measured on a different scale from the other.
     /// @param session_id Session the verdicts belong to
+    /// @param dilemma Position of the dilemma in that session, from 0
     /// @param side_a Harmony Agent report for Option A
     /// @param side_b Harmony Agent report for Option B
     /// @return verdict_a RED / YELLOW / GREEN / UNDETERMINED for Option A
     /// @return verdict_b RED / YELLOW / GREEN / UNDETERMINED for Option B
     function computeFinalVerdict(
         uint256    session_id,
+        uint8      dilemma,
         SideReport memory side_a,
         SideReport memory side_b
     ) external onlyCoordinator returns (
         EthicalMatrix.Verdict verdict_a,
         EthicalMatrix.Verdict verdict_b
     ) {
-        SideOutcome memory out_a = _computeSide(session_id, side_a);
-        SideOutcome memory out_b = _computeSide(session_id, side_b);
+        SideOutcome memory out_a = _computeSide(session_id, dilemma, side_a);
+        SideOutcome memory out_b = _computeSide(session_id, dilemma, side_b);
 
         verdict_a = out_a.verdict;
         verdict_b = out_b.verdict;
 
         // Emitted on every computation, including when every count is zero. A
-        // session that refused nothing says so, instead of leaving the reader
+        // dilemma that refused nothing says so, instead of leaving the reader
         // to infer it from an absent event. Silence is recorded as silence here
         // for the same reason it is recorded that way for a participant who did
         // not answer: a state a reader has to deduce from a missing record is
@@ -318,6 +328,7 @@ contract HarmonyAgent {
         // anywhere.
         emit ReportEntriesRejected(
             session_id,
+            dilemma,
             out_a.cells_out_of_range,
             out_a.scores_out_of_range,
             out_b.cells_out_of_range,
@@ -326,6 +337,7 @@ contract HarmonyAgent {
 
         emit VerdictComputed(
             session_id,
+            dilemma,
             out_a.aggregate_score, verdict_a, out_a.cells_activated,
             out_b.aggregate_score, verdict_b, out_b.cells_activated
         );
@@ -334,6 +346,7 @@ contract HarmonyAgent {
         // side whether they agree or not. See the note at the event.
         emit AgentConclusionRecorded(
             session_id,
+            dilemma,
             side_a.agent_verdict, verdict_a,
             side_b.agent_verdict, verdict_b,
             side_a.agent_verdict != verdict_a || side_b.agent_verdict != verdict_b
@@ -344,9 +357,10 @@ contract HarmonyAgent {
     /// @dev Writes to the audit trail through matrix.triggerCell, so it is not
     ///      a view. Emits nothing itself: both sides are computed first and the
     ///      events are written once, by the caller, so that the archive holds
-    ///      one record per session rather than one per side.
+    ///      one record per dilemma rather than one per side.
     function _computeSide(
         uint256    session_id,
+        uint8      dilemma,
         SideReport memory side
     ) internal returns (SideOutcome memory outcome) {
         require(
@@ -428,6 +442,7 @@ contract HarmonyAgent {
             // question, one step further, and held open with it.
             matrix.triggerCell(
                 session_id,
+                dilemma,
                 side.asilomar_ids[i],
                 side.tdsh_ids[i],
                 side.ematch_scores[i]
@@ -448,7 +463,7 @@ contract HarmonyAgent {
         //                       fault: where no one chose at all, the Panorama
         //                       shows the figures as they are, both sides
         //                       without colour, and the weight that stayed
-        //                       silent is what the session says.
+        //                       silent is what the dilemma says.
         //   either count > 0  — a report arrived and was refused, in whole or
         //                       in part. A fault in the reading, accidental or
         //                       steered.

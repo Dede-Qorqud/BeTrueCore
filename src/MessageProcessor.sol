@@ -44,7 +44,7 @@ pragma solidity ^0.8.24;
  * and NINExitProof.circom, and none of the three reads a message.
  *
  * The second thing it does not do is accept messages. src/Poll.sol does that,
- * and already holds the session window, the cap of twenty messages per
+ * and already holds the session window, the cap of twenty ballots per
  * participant and the rule that a message is an event and never state. This
  * contract sits after it and before Tally.sol.
  *
@@ -76,7 +76,9 @@ pragma solidity ^0.8.24;
  * somebody forgot.
  *
  *   1. IStateTransitionVerifier. The processing circuit and its verifier do
- *      not exist. Until one is wired, processBatch reverts and the session
+ *      not exist. When written, it carries three answers per leaf and not
+ *      one: a message is a ballot for all three dilemmas of the session, and
+ *      the last one replaces the one before it whole. Until one is wired, processBatch reverts and the session
  *      state cannot move. The address is fixed at deployment and has no
  *      setter, for the reason given at the registrar in CompositionTree.sol:
  *      a setter is a standing power able to point this contract at a verifier

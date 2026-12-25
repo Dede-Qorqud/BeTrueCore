@@ -29,15 +29,15 @@ import "./VWUEngine.sol";
 /// See AUTHORITY_CHAIN.md §11.
 ///
 /// No participant-authored text reaches this contract (audit lens B1)
-/// A session is opened with a hash of the dilemma, and a choice arrives
-/// encrypted and binary. The prompts, the agenda they are selected into, and
-/// the text of the dilemma itself exist only off-chain — which is also where
-/// the L5 observation agents read them. The consequence is worth stating in
+/// A session is opened with a hash of each of its three dilemmas, and a choice
+/// arrives encrypted: one ballot, one answer per dilemma. The prompts, the
+/// agenda they are selected into, and the texts of the dilemmas themselves
+/// exist only off-chain — which is also where the L5 observation agents read them. The consequence is worth stating in
 /// both directions. Nothing in this file can be steered by text, so no change
 /// here closes prompt injection; and nothing in this file can be relied on to
 /// close it either, so treating the absence of a surface as a defence would be
-/// a claim the code does not support. What the chain contributes is the hash:
-/// it fixes which text was in force. The boundary itself is in
+/// a claim the code does not support. What the chain contributes is the hashes:
+/// they fix which texts were in force. The boundary itself is in
 /// docs/AUTHORITY_CHAIN.md, §13.
 
 /// @title IRegistrationVerifier
@@ -302,8 +302,8 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      non-burnable base at registration and every applied delta
     ///      afterwards, the engine's own bounded figure. So it keeps the sum
     ///      itself instead of opening a new aggregate on the engine.
-    ///      This publishes nothing new. The three sums of any finalized
-    ///      session already add up to it, and the registration count is
+    ///      This publishes nothing new. The three sums of any dilemma of
+    ///      a finalized session already add up to it, and the registration count is
     ///      emitted on every registration. What it adds is a fixed point to
     ///      check a result against.
     ///      It moves when the tree moves, not when register() is called: it
@@ -333,11 +333,14 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      text of the project that calls the roster closed.
     event RegistryGrew(uint256 participant_count);
 
-    /// @notice A session was opened. The dilemma is named by its hash.
-    /// @dev Adds nothing that was not already public: the hash arrives as an
-    ///      argument of openSession and is readable afterwards through
-    ///      getSession. What it adds is durability of the anchor. The text
-    ///      behind this hash is what the L5 observation agents read, and a
+    /// @notice A session was opened. Each of its dilemmas is named by its hash.
+    /// @dev Adds nothing that was not already public: the hashes arrive as an
+    ///      argument of openSession and are readable afterwards through
+    ///      getSession. They stand in the data of the event and not in its
+    ///      topics, so a log cannot be searched by one dilemma's hash: a topic
+    ///      over an array holds the hash of the array and names none of them.
+    ///      What the event adds is durability of the anchor. The text
+    ///      behind each hash is what the L5 observation agents read, and a
     ///      report about a session can be checked afterwards only against the
     ///      text that was actually in force. An archive assembled from events
     ///      was carrying the end of a session and not its beginning.
@@ -355,7 +358,7 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      Audit lens B1 and B4.
     event SessionOpened(
         uint256 indexed session_id,
-        bytes32 indexed dilemma_hash,
+        bytes32[SESSION_DILEMMAS] dilemma_hashes,
         uint256 start_time,
         uint256 end_time,
         uint256 roster_root
@@ -394,11 +397,13 @@ contract BeTrueCoreCore is IBeTrueCore {
     event ParticipationApplied(uint256 indexed session_id, uint256 participants_counted);
 
     /// @notice A session was finalized; the result carries the Panorama's rows
-    ///         and the verdict of each side.
+    ///         for each of its dilemmas.
     /// @dev Declared here because this is where aggregate events live. The
-    ///      result now carries six figures rather than two sums — a count and a
-    ///      sum of weight for Option A, for Option B and for silence — and two
-    ///      verdicts, one per option. What those figures disclose, and why they
+    ///      result carries six figures for each dilemma — a count and a sum of
+    ///      weight for Option A, for Option B and for silence — and the silent
+    ///      pair is this contract's own subtraction. It carries no verdict:
+    ///      HarmonyAgent emits those in the same transaction, naming the
+    ///      dilemma. What those figures disclose, and why they
     ///      are not removable, is stated in full at their declaration in
     ///      IBeTrueCore.sol: publishing them is what the Panorama shows and
     ///      what makes the result recomputable by a third party, which is the
@@ -996,7 +1001,9 @@ contract BeTrueCoreCore is IBeTrueCore {
         // Mark nullifier as used — prevents double-voting
         usedNullifiers[zk_nullifier] = true;
 
-        // encrypted_choice is forwarded to anti-collusion coordinator off-chain
+        // encrypted_choice is forwarded to anti-collusion coordinator off-chain.
+        // It is one ballot for the whole session: the nullifier is spent once,
+        // so an answer to one dilemma cannot follow in a call of its own.
         // Only one choice per nullifier reaches the coordinator from this
         // path: the guard above admits a single call. The invalidation of
         // intermediate choices by key rotation happens in Poll.publishMessage
@@ -1014,28 +1021,35 @@ contract BeTrueCoreCore is IBeTrueCore {
     // SESSION FUNCTIONS
     // ─────────────────────────────────────────────────────────────
 
-    /// @notice Open a new session with a dilemma
+    /// @notice Open a new session with the three dilemmas of the agenda
     /// @dev Behind onlyCoordinator, matching openPoll in Poll.sol. It used to
     ///      sit behind the deployment role, which put the timing of sessions —
     ///      and through timing, the agenda — in the hands of whoever deployed
     ///      the contract. Opening at L1 and opening at L2 are the same act and
     ///      cannot stand behind two different roles.
     ///
-    ///      What the hash is not tied to (audit lens B1). Two links are
+    ///      What the hashes are not tied to (audit lens B1). Two links are
     ///      missing, and both bear on the text the L5 agents read. First:
-    ///      nothing here shows that this dilemma came from the agenda the
-    ///      community selected. The coordinator supplies a hash and the
-    ///      contract records it, while the selection of the three agenda items
+    ///      nothing here shows that these dilemmas came from the agenda the
+    ///      community selected. The coordinator supplies the hashes and the
+    ///      contract records them, while the selection of the three agenda items
     ///      happens off-chain and leaves no trace this contract can check.
-    ///      Second: openPoll in Poll.sol takes a dilemma hash of its own, and
-    ///      no function in either contract compares the two, so L1 and L2 can
+    ///      Second: openPoll in Poll.sol takes three hashes of its own, and
+    ///      no function in either contract compares the two sets, so L1 and L2 can
     ///      hold different hashes for what is meant to be one session. Until
-    ///      both links exist, the hash fixes which text this contract was told
-    ///      about, not which text the community chose.
+    ///      both links exist, the hashes fix which texts this contract was told
+    ///      about, not which texts the community chose.
     function openSession(
-        bytes32 dilemma_hash,
+        bytes32[SESSION_DILEMMAS] calldata dilemma_hashes,
         uint256 duration_seconds
     ) external override onlyCoordinator returns (uint256 session_id) {
+        // A zero hash names no text, and Poll refuses to open on one. Accepted
+        // here it would start a session that has no vote to go with it and
+        // that holds back the next one until it is finalized in silence.
+        for (uint256 d = 0; d < SESSION_DILEMMAS; d++) {
+            require(dilemma_hashes[d] != bytes32(0), "Dilemma hash required");
+        }
+
         // Until the tree is wired a session cannot open at all. A deployment
         // that forgets the wire therefore fails here, loudly, rather than
         // running a session whose snapshot came from nothing.
@@ -1051,8 +1065,10 @@ contract BeTrueCoreCore is IBeTrueCore {
         sessionCounter++;
         session_id = sessionCounter;
 
+        Verdict[SESSION_DILEMMAS] memory undetermined;
+
         sessions[session_id] = Session({
-            dilemma_hash: dilemma_hash,
+            dilemma_hashes: dilemma_hashes,
             start_time:   block.timestamp,
             end_time:     block.timestamp + duration_seconds,
             // The roster is taken here and never moves again, and it is taken
@@ -1091,13 +1107,15 @@ contract BeTrueCoreCore is IBeTrueCore {
             // carries the state of having no measurement, on both sides: GREEN
             // here meant a freshly opened session already read as "integrity
             // confirmed" to anyone looking at it before finalization.
-            verdict_option_a: Verdict.UNDETERMINED,
-            verdict_option_b: Verdict.UNDETERMINED
+            // UNDETERMINED is the zero value, so an array nobody has written
+            // to holds it for every dilemma.
+            verdict_option_a: undetermined,
+            verdict_option_b: undetermined
         });
 
         emit SessionOpened(
             session_id,
-            dilemma_hash,
+            dilemma_hashes,
             block.timestamp,
             block.timestamp + duration_seconds,
             sessions[session_id].roster_root
@@ -1105,12 +1123,13 @@ contract BeTrueCoreCore is IBeTrueCore {
     }
 
     /// @notice Finalize session after time lock (coordinator only)
-    /// @dev The coordinator hands in the result and the hash of a proof of
-    ///      correct counting. This function checks the arithmetic of the rows
-    ///      and not the proof, so a result built on false rows still passes.
+    /// @dev The coordinator hands in the two sides of each dilemma and the hash
+    ///      of a proof of correct counting. This function counts silence itself
+    ///      and bounds the sides by the roster. It does not check the proof, so
+    ///      a result built on false sides still passes.
     ///      The coordinator can also deny service by not calling it.
     ///      The result published by this call carries the weight sums per
-    ///      option. Those are not counting queries: one participant moves a
+    ///      option of each dilemma. Those are not counting queries: one participant moves a
     ///      sum by their own weight, not by one, so they are finer-grained
     ///      than anything else this contract publishes. What a run of exact
     ///      sums over known rosters yields is stated at SessionResult in
@@ -1137,73 +1156,103 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      and binds nothing.
     function finalizeSession(
         uint256 session_id,
-        SessionResult calldata result,
-        AgentReport   calldata report_a,
-        AgentReport   calldata report_b
+        SessionTally calldata tally,
+        AgentReport[SESSION_DILEMMAS] calldata reports_a,
+        AgentReport[SESSION_DILEMMAS] calldata reports_b
     ) external override onlyCoordinator sessionExists(session_id) {
-        require(!sessions[session_id].finalized, "Already finalized");
+        Session storage session = sessions[session_id];
+        require(!session.finalized, "Already finalized");
         require(
-            block.timestamp >= sessions[session_id].end_time,
+            block.timestamp >= session.end_time,
             "Time lock not reached"
         );
 
-        // The three rows must account for the roster fixed at open — by
-        // people and by weight alike. Silence covers those who entered and
-        // chose neither option and those who did not take part at all, so the
-        // three rows cover everyone fixed for this session, and nothing is
-        // left over. This is arithmetic over figures the contract already
-        // holds: it proves nothing about who stood where, and a result built
-        // on false rows still passes. What it does catch is a result that
-        // drops a participant or adds one who was not in the roster — which
-        // until now passed unnoticed.
-        require(
-            result.count_option_a + result.count_option_b + result.count_silent
-                == sessions[session_id].roster_count,
-            "Rows do not account for the roster"
-        );
-        require(
-            result.total_weight_a + result.total_weight_b + result.total_weight_silent
-                == sessions[session_id].roster_weight,
-            "Weights do not account for the roster"
-        );
+        session.finalized = true;
 
-        // The verdict the session keeps is the chain's own, computed here from
-        // the cells the agent reported. What the agent concluded from those
-        // same cells travels in the report and is recorded by the call below
-        // through AgentConclusionRecorded, with a flag raised when the two
-        // disagree. Until 29 November 2026 the submitted verdicts were stored
-        // and compared with nothing, so a coordinator could recompute one
-        // verdict and finalize another, and no check noticed.
-        //
-        // Verdict is declared twice — in EthicalMatrix.sol for the computation
-        // and in IBeTrueCore.sol for the archive — with the same values in the
-        // same order, which test_the_two_verdict_enums_agree asserts. This file
-        // imports both, so the conversion belongs here and nowhere else.
-        HarmonyAgent.SideReport memory side_a = HarmonyAgent.SideReport({
-            asilomar_ids:  report_a.asilomar_ids,
-            tdsh_ids:      report_a.tdsh_ids,
-            ematch_scores: report_a.ematch_scores,
-            agent_verdict: EthicalMatrix.Verdict(uint8(report_a.agent_verdict))
-        });
-        HarmonyAgent.SideReport memory side_b = HarmonyAgent.SideReport({
-            asilomar_ids:  report_b.asilomar_ids,
-            tdsh_ids:      report_b.tdsh_ids,
-            ematch_scores: report_b.ematch_scores,
-            agent_verdict: EthicalMatrix.Verdict(uint8(report_b.agent_verdict))
-        });
+        SessionResult storage result = sessionResults[session_id];
+        result.session_id    = session_id;
+        result.zk_proof_hash = tally.zk_proof_hash;
 
-        (
-            EthicalMatrix.Verdict computed_a,
-            EthicalMatrix.Verdict computed_b
-        ) = harmonyAgent.computeFinalVerdict(session_id, side_a, side_b);
+        for (uint8 d = 0; d < SESSION_DILEMMAS; d++) {
+            result.dilemmas[d] = _withSilence(
+                tally.dilemmas[d],
+                session.roster_count,
+                session.roster_weight
+            );
 
-        // Store result
-        sessionResults[session_id] = result;
-        sessions[session_id].finalized = true;
-        sessions[session_id].verdict_option_a = Verdict(uint8(computed_a));
-        sessions[session_id].verdict_option_b = Verdict(uint8(computed_b));
+            // The verdict the session keeps is the chain's own, computed from
+            // the cells the agent reported. What the agent concluded from those
+            // same cells travels in the report and is recorded by the call
+            // below through AgentConclusionRecorded, with a flag raised when
+            // the two disagree. Until 29 November 2026 the submitted verdicts
+            // were stored and compared with nothing, so a coordinator could
+            // recompute one verdict and finalize another, and no check noticed.
+            (
+                EthicalMatrix.Verdict computed_a,
+                EthicalMatrix.Verdict computed_b
+            ) = harmonyAgent.computeFinalVerdict(
+                session_id,
+                d,
+                _sideReport(reports_a[d]),
+                _sideReport(reports_b[d])
+            );
+
+            session.verdict_option_a[d] = Verdict(uint8(computed_a));
+            session.verdict_option_b[d] = Verdict(uint8(computed_b));
+        }
 
         emit SessionFinalized(session_id, result);
+    }
+
+    /// @notice The three rows of one dilemma: the two sides as submitted, and
+    ///         silence as the roster less the two
+    /// @dev Silence covers those who entered and chose neither option of this
+    ///      dilemma and those who did not take part at all, so nobody can sum
+    ///      it from messages. The contract holds the roster, so it is the one
+    ///      to subtract, by people and by weight.
+    ///
+    ///      What the checks catch: two sides holding more people or more weight
+    ///      than the session opened with. What they do not: a choice the
+    ///      coordinator left out. Until 25 December 2026 the silent row was
+    ///      submitted and the three rows were compared with the roster, and
+    ///      that did not catch it either, because whoever dropped a choice
+    ///      could write it into the silent row. Only a proof of the tally tells
+    ///      the two apart.
+    function _withSilence(
+        DilemmaTally calldata sides,
+        uint256 roster_count,
+        uint256 roster_weight
+    ) internal pure returns (DilemmaResult memory rows) {
+        uint256 chose        = sides.count_option_a + sides.count_option_b;
+        uint256 chose_weight = sides.total_weight_a + sides.total_weight_b;
+
+        require(chose        <= roster_count,  "Sides exceed the roster");
+        require(chose_weight <= roster_weight, "Weights exceed the roster");
+
+        rows = DilemmaResult({
+            count_option_a:      sides.count_option_a,
+            total_weight_a:      sides.total_weight_a,
+            count_option_b:      sides.count_option_b,
+            total_weight_b:      sides.total_weight_b,
+            count_silent:        roster_count  - chose,
+            total_weight_silent: roster_weight - chose_weight
+        });
+    }
+
+    /// @notice One side's report in the shape HarmonyAgent takes it
+    /// @dev Verdict is declared twice — in EthicalMatrix.sol for the computation
+    ///      and in IBeTrueCore.sol for the archive — with the same values in the
+    ///      same order, which test_the_two_verdict_enums_agree asserts. This
+    ///      file imports both, so the conversion belongs here and nowhere else.
+    function _sideReport(AgentReport calldata report)
+        internal pure returns (HarmonyAgent.SideReport memory)
+    {
+        return HarmonyAgent.SideReport({
+            asilomar_ids:  report.asilomar_ids,
+            tdsh_ids:      report.tdsh_ids,
+            ematch_scores: report.ematch_scores,
+            agent_verdict: EthicalMatrix.Verdict(uint8(report.agent_verdict))
+        });
     }
 
     /// @notice Apply session contributions to participant ratings

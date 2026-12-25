@@ -2,6 +2,7 @@
 pragma solidity ^0.8.24;
 
 import "./IBeTrueCoreAntiCollusion.sol";
+import {SESSION_DILEMMAS} from "./IBeTrueCore.sol";
 
 /*
  * ═════════════════════════════════════════════════════════════════════════════
@@ -41,7 +42,7 @@ import "./IBeTrueCoreAntiCollusion.sol";
  *           ↓
  *   NINNullifierRegistry.verifyAndRegister()   ← called in joinPoll()
  *           ↓
- *   Poll.publishMessage()                      ← encrypted choice (event only)
+ *   Poll.publishMessage()                      ← encrypted ballot (event only)
  *           ↓ [time lock]
  *   Coordinator decrypts off-chain
  *   Coordinator tallies with VWU weights
@@ -83,6 +84,12 @@ import "./IBeTrueCoreAntiCollusion.sol";
  * messagesFrom are keyed by it. So an observer sees how many messages a
  * given person published and when, which is what a coercer needs; the
  * content stays hidden, the act of rotating does not.
+ *
+ * One poll carries all three dilemmas of a session, and one message answers
+ * all three, silence included. The observer therefore does not learn which
+ * dilemma a message was sent for, nor that one was passed over. That holds as
+ * long as every ballot encrypts to one length, which this contract cannot
+ * check; see Message in IBeTrueCoreAntiCollusion.sol.
  *
  * Removing the sender from view means relaying the calls — see the note on
  * joinedFrom at publishMessage for why that cannot be done while the join
@@ -296,7 +303,7 @@ contract Poll is IBeTrueCoreAntiCollusion {
     // COORDINATOR — OPEN POLL
     // ══════════════════════════════════════════════════════════════════════
 
-    /// @notice Open a new binary dilemma poll
+    /// @notice Open one poll for the three dilemmas of a session
     /// @dev Only coordinator can open polls.
     ///      Each poll gets a unique ID and a fixed time window.
     ///      Coordinator's public key is stored for participant encryption.
@@ -306,7 +313,12 @@ contract Poll is IBeTrueCoreAntiCollusion {
         onlyCoordinator
         returns (uint256 poll_id)
     {
-        if (config.dilemma_hash == bytes32(0))    revert InvalidPollConfig();
+        // All three or none: a poll missing one dilemma is not the session's.
+        // Nothing here compares them with the hashes the core opened the
+        // session with; that gap is named in docs/AUTHORITY_CHAIN.md, §13.
+        for (uint256 d = 0; d < SESSION_DILEMMAS; d++) {
+            if (config.dilemma_hashes[d] == bytes32(0)) revert InvalidPollConfig();
+        }
         if (config.end_time <= block.timestamp)   revert InvalidPollConfig();
         if (config.end_time <= config.start_time) revert InvalidPollConfig();
         // A cap of zero opens a poll nobody can vote in: publishMessage
@@ -318,6 +330,10 @@ contract Poll is IBeTrueCoreAntiCollusion {
         // contract, so a zero check would catch one case out of many and
         // suggest the rest were covered.
         if (config.max_messages == 0)             revert InvalidPollConfig();
+        // And no poll allows more than a session does. The contract sees the
+        // ballots alone; the prompt and the agenda choices spend the same
+        // twenty and are counted by the application.
+        if (config.max_messages > MAX_SESSION_ACTIONS) revert InvalidPollConfig();
 
         pollCounter++;
         poll_id = pollCounter;
@@ -327,7 +343,7 @@ contract Poll is IBeTrueCoreAntiCollusion {
 
         emit PollOpened(
             poll_id,
-            config.dilemma_hash,
+            config.dilemma_hashes,
             config.start_time,
             config.end_time
         );
@@ -437,9 +453,10 @@ contract Poll is IBeTrueCoreAntiCollusion {
     // PARTICIPANT — PUBLISH MESSAGE (vote or key rotation)
     // ══════════════════════════════════════════════════════════════════════
 
-    /// @notice Submit an encrypted message — vote or key rotation
+    /// @notice Submit an encrypted message — a ballot, or a key rotation
     /// @dev Can be called multiple times by the same participant.
-    ///      Each call replaces the previous choice (key rotation).
+    ///      Each call carries the whole ballot, all three dilemmas, and
+    ///      replaces the previous one whole (key rotation).
     ///      The coordinator processes all messages off-chain after the time lock
     ///      and uses only the last valid key's message.
     ///
@@ -485,15 +502,17 @@ contract Poll is IBeTrueCoreAntiCollusion {
         // path that keeps both properties at once. Audit lens B5.
         if (!joinedFrom[poll_id][msg.sender]) revert NotJoined(poll_id);
 
-        // Anti-spam: the limit is per participant, not per poll.
+        // Anti-spam: the limit is per participant, not per poll, and it is one
+        // for all three dilemmas: a ballot does not say which answer changed.
         // It is counted against the sending address, and once spent it is
         // spent for good: publishing requires joinedFrom for that same
         // address, and a second joinPoll with the same nullifier is rejected,
         // so no fresh address restores the budget. A coercer who makes the
         // participant spend the cap in his presence has closed re-choice for
         // the rest of the window and keeps the choice he picked. The cap is
-        // needed against spam; this is its price, and the number belongs to
-        // the pilot, to be set with that price in view. Audit lens B6.
+        // needed against spam; this is its price. The number was set by the
+        // design, twenty actions a session, with that price in view. Audit
+        // lens B6.
         if (messagesFrom[poll_id][msg.sender] >= polls[poll_id].max_messages) {
             revert MessageLimitReached(poll_id);
         }
