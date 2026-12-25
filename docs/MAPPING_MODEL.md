@@ -159,7 +159,8 @@ Only FINAL choice counts (previous keys invalidated)
     ↓
 Coordinator publishes result + ZK correctness proof
     ↓
-Coordinator cannot falsify — fraudulent proof rejected by verifiers
+Today the proof is stored and not checked on chain (src/Poll.sol).
+Once it is checked, a false result is refused
 ```
 
 ### Receipt-Freeness Guarantee — and its limit
