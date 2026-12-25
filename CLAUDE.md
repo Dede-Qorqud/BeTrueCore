@@ -135,6 +135,11 @@ and the same map, one and the same thresholds, a colour of its own for each
 side. Silence receives no colour, and the weight behind it is added to neither
 side.
 
+**The Harmony Agent is not given the counts.** It reads the text of the dilemma
+and of each option that someone chose. How many chose Option A, chose Option B
+or stayed silent has no bearing on a colour and is shown on the Panorama. The
+chain cannot check this, so no text may present it as proven.
+
 **The Panorama accounts for the whole roster.** Three rows — Option A, Option B,
 silence — and the head above them is their sum, by people and by weight alike.
 The head is not stored on chain. `finalizeSession` refuses a result whose rows
