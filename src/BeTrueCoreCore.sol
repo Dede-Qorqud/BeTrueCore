@@ -1108,8 +1108,10 @@ contract BeTrueCoreCore is IBeTrueCore {
     }
 
     /// @notice Finalize session after time lock (coordinator only)
-    /// @dev Coordinator publishes ZK proof of correct counting simultaneously
-    ///      Coordinator can deny service but cannot falsify results
+    /// @dev The coordinator hands in the result and the hash of a proof of
+    ///      correct counting. This function checks the arithmetic of the rows
+    ///      and not the proof, so a result built on false rows still passes.
+    ///      The coordinator can also deny service by not calling it.
     ///      The result published by this call carries the weight sums per
     ///      option. Those are not counting queries: one participant moves a
     ///      sum by their own weight, not by one, so they are finer-grained
