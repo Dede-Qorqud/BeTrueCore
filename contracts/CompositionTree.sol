@@ -82,7 +82,7 @@ pragma solidity ^0.8.24;
  *     LEVELS = 20        — places in this tree
  *     seven steps        — one participant's session: one prompt, three agenda
  *                          choices, three dilemma choices
- *     max_messages = 20  — re-submissions allowed to one participant in one
+ *     max_messages = 20  — ballots allowed to one participant in one
  *                          session (PollConfig in IBeTrueCoreAntiCollusion.sol)
  *
  * ─────────────────────────────────────────────────────────────────────────────
