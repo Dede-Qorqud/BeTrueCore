@@ -153,9 +153,11 @@ trustless.
 
 **2. Scope binding.**
 The proof encodes the decision's parameters: what was decided, in what fixed
-set of participants, within what time window. An agent mandate derived from this
-proof inherits these scope constraints — equivalent to PSD2 dynamic linking,
-applied to a collective decision rather than a payment.
+set of participants, and between which opening and closing times the choices were
+made. An agent mandate derived from this proof inherits these scope constraints —
+equivalent to PSD2 dynamic linking, applied to a collective decision rather than
+a payment. The two times say when the decision was taken, not how long it stays
+in force: duration belongs to the mandate, which is M-Trust Layer 5.
 
 **3. Privacy preservation.**
 The proof attests that the collective decided — without exposing the
