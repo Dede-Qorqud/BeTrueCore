@@ -154,6 +154,7 @@ Once it is checked, a false result is refused
 ### 5.2 VWU — Mathematical Weight of Participation
 
 Vote Weight Unit is a dynamic participation weight assigned to each participant. Non-transferable, non-marketable. Accumulates through quality of judgment — not capital or status. The application shows a weight to nobody but its holder. On the chain it is not hidden yet: the change credited to each commitment travels in the open with the call that credits a session, so a weight can be worked out by adding the changes up. The commitment names no one. Closing this is work for a specialist in proofs and is not done; see `docs/AUTHORITY_CHAIN.md`, §11.
+
 Public interface (inputs → output):
 
 | Input | Description |
