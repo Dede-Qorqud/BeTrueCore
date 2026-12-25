@@ -420,16 +420,24 @@ consent is a legal basis for processing, not a release from it. The claim made
 here is a different one — the architecture is minimal by construction. The NIN
 never leaves the device; the commitment is what travels.
 
-**One point remains open.** A session verifies every membership proof against
-the root it opened with, and the chronology of root transitions is published
-exactly: every batch with its leaves, every session with its root. In a small
-community that chronology narrows the circle probabilistically — not to a
-single person, since any leaf in the tree can produce a valid proof. The
-snapshot a session takes is a window of one root rather than none, which is
-what keeps its proofs checkable against the composition it was decided on
-while entries and exits wait in the queue for it to end; a wider window is the
-structural answer to what is left, and it is recorded as an open item in the
-repository audit and is not closed by an edit to this document.
+**One point is an accepted cost, not an open item.** The chronology of root
+transitions is published exactly: every batch with its leaves, every session
+with its root. The gateway holds its own record of who verified and when.
+Whoever has both can guess, in a small community, which commitment belongs to
+whom. The guess reaches a commitment and never a choice: within a session every
+proof is checked against the one root it opened with, any leaf in that tree can
+produce a valid proof, and a proof says nothing about when its leaf was written.
+
+Commitments go into the tree as one batch a day. That hides an entrant among the
+others of the same day and does not help on a day when one person entered.
+Waiting for a batch to fill would make a newcomer wait for strangers, and
+`contracts/CompositionTree.sol` declines that. This section used to name a wider
+window, meaning proofs accepted against several past roots, as the structural
+answer. It is not one. It leaves the two records as they are, and an older root
+would let in a person who has since left, while the roster of a session is
+closed. What makes the guess worth less is a different piece of work: today the
+weight behind a commitment can be read from the chain, and closing that is named
+at the head of `src/VWUEngine.sol`.
 
 **Sources for this section.** Article 29 Working Party, *Opinion 05/2014 on
 Anonymisation Techniques* — the operative position. European Data Protection
