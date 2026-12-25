@@ -16,6 +16,43 @@ Two headings in this file carry a task number, F9 and F7. Those are internal
 labels for the pass of work a value came out of, and they tell a reader of this
 repository nothing. Later headings carry the date and the subject alone.
 
+## 25 December 2026, three dilemmas in one session
+
+### DilemmaResult[3] in SessionResult, SessionFinalized and getSessionResult
+
+In `src/IBeTrueCore.sol` and `src/BeTrueCoreCore.sol`. The session used to
+publish six figures and now publishes six for each of its three dilemmas: a
+count and a sum of weight for Option A, for Option B and for silence. The silent
+pair is computed by the core as the roster less the two sides.
+
+Adds the most of anything in this entry. One roster with one set of weights is
+cut three ways three times, so the reconstruction described at `SessionResult`
+has three questions a session over the same numbers where it had one. In a small
+community that narrows sooner who stood where. No figure joins two dilemmas, and
+none names a person. Accepted by design: the Panorama shows these rows.
+
+### bytes32[3] dilemma_hashes, in getSession, SessionOpened, PollOpened and getPollConfig
+
+In `src/BeTrueCoreCore.sol` and `src/Poll.sol`. Three commitments where there was
+one. Adds nothing about people. The hash was a topic of both events and is now in
+their data, so a log is no longer searchable by a dilemma's hash.
+
+### uint8 dilemma, in four events
+
+In `CellTriggered` in `src/EthicalMatrix.sol`, and in `VerdictComputed`,
+`AgentConclusionRecorded` and `ReportEntriesRejected` in `src/HarmonyAgent.sol`.
+The position of the dilemma in its session, from 0 to 2.
+
+Says which question a colour belongs to. Adds nothing about people: the agent
+reads texts and no choice.
+
+### uint256[3] in PollResult and PollFinalized
+
+In `src/IBeTrueCoreAntiCollusion.sol`. The two weights and the count of those who
+chose a side, now for each dilemma. Read beside the number of
+`ParticipantJoined` events, the count gives how many entered and passed over that
+dilemma. How many and never who: a ballot does not show what it left unanswered.
+
 ## 24 December 2026, the right to leave
 
 ### IExitProofVerifier public immutable proofVerifier

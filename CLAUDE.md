@@ -53,6 +53,8 @@ test/             BeTrueCore.t.sol — 39 tests of mechanics
                   through the core
                   RegistrationProof.t.sol — 11 tests of the registration proof
                   VerifierRegistry.t.sol — 9 tests of the voting verifier
+                  ThreeDilemmas.t.sol — 14 tests of a session of three
+                  dilemmas and of the one ballot that answers them
                   RegistrationFixtures.sol — two real proofs, no tests of its own
                   CompositionTreeStub.sol — a stand-in for the tree, no tests
                   PoseidonT3Bytecode.sol — circomlib's Poseidon, no tests
@@ -65,7 +67,7 @@ docs/             ARCHITECTURE_FOUNDATION, AUTHORITY_CHAIN, MAPPING_MODEL,
 ## 2. Build and test
 
 ```bash
-forge test            # src/ + test/ — 200 tests, all passing
+forge test            # src/ + test/ — 214 tests, all passing
 forge build           # src/ only
 FOUNDRY_PROFILE=contracts forge build    # contracts/ — separate profile
 ```
@@ -140,14 +142,22 @@ and of each option that someone chose. How many chose Option A, chose Option B
 or stayed silent has no bearing on a colour and is shown on the Panorama. The
 chain cannot check this, so no text may present it as proven.
 
-**The Panorama accounts for the whole roster.** Three rows — Option A, Option B,
-silence — and the head above them is their sum, by people and by weight alike.
-The head is not stored on chain. `finalizeSession` refuses a result whose rows
-do not add up (`"Rows do not account for the roster"`), and
-`applySessionParticipation` refuses a list that does not cover it
+**One session, three dilemmas, one ballot.** A session holds three dilemmas over
+one roster and is credited once. A participant's message answers all three,
+silence included, and a later one replaces it whole. Nothing outside the
+ciphertext may say which dilemma a message was sent for: that would show which
+one was passed over. A participant has at most twenty actions in a session over
+all seven steps; `Poll` sees the ballots alone and refuses a poll allowing more.
+
+**The Panorama accounts for the whole roster.** One head for the session, and
+for each dilemma three rows — Option A, Option B, silence — whose sum is that
+head, by people and by weight alike. The coordinator submits the two sides;
+`finalizeSession` counts silence itself, as the roster less the two, and
+refuses sides that hold more than the roster (`"Sides exceed the roster"`,
+`"Weights exceed the roster"`). `applySessionParticipation` refuses a list that does not cover it
 (`"List does not cover the roster"`). It also refuses a session it has
 already credited (`"Already credited"`), because the same roster applied
-twice would move every balance in it again. All three checks are tested; do
+twice would move every balance in it again. All these checks are tested; do
 not relax any of them to make a fixture pass.
 
 **Roles change hands in two steps.** The holder nominates, the nominee accepts.
