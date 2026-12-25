@@ -282,6 +282,48 @@ contract AssertionsTest is Test, RegistrationFixtures {
         assertEq(core.getParticipantCount(), 2, "the registry does grow");
     }
 
+    /// A new session waits for the last one. It opens only once the last has
+    /// been finalized and credited: finalizing alone is not enough, because
+    /// crediting still moves the weights the next snapshot would take.
+    function test_a_new_session_waits_until_the_last_is_finalized_and_credited() public {
+        (uint256 session_id, uint256 roster_weight) = _openWithOneParticipant();
+
+        // Still open.
+        vm.prank(coordinator);
+        vm.expectRevert("Previous session not finished");
+        core.openSession(keccak256("next dilemma"), DURATION);
+
+        // Past its time lock and still without a result.
+        vm.warp(block.timestamp + DURATION + 1);
+        vm.prank(coordinator);
+        vm.expectRevert("Previous session not finished");
+        core.openSession(keccak256("next dilemma"), DURATION);
+
+        // Finalized and not credited.
+        vm.prank(coordinator);
+        _finalize(session_id, _result(session_id, 1, roster_weight, 0, 0, 0, 0));
+        vm.prank(coordinator);
+        vm.expectRevert("Previous session not finished");
+        core.openSession(keccak256("next dilemma"), DURATION);
+
+        bytes32[] memory commitments = new bytes32[](1);
+        int256[]  memory deltas      = new int256[](1);
+        commitments[0] = IDENTITY_1;
+        deltas[0]      = 10;
+        vm.prank(coordinator);
+        core.applySessionParticipation(session_id, commitments, deltas);
+
+        // Credited. The next one opens, on the weights the credit left behind.
+        vm.prank(coordinator);
+        uint256 next = core.openSession(keccak256("next dilemma"), DURATION);
+        assertEq(next, session_id + 1, "the refusals spent no session number");
+        assertEq(
+            core.getSession(next).roster_weight,
+            roster_weight + 10,
+            "the snapshot is the weight after the credit"
+        );
+    }
+    
     /// Registration stays open while a session runs, and only queues. The tree
     /// is not written until the session is finalized, so nothing can move the
     /// roster under it.
