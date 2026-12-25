@@ -424,10 +424,11 @@ gateway. Neither boundary constrains what the agent writes in its report, since
 the report is not a tool call.
 
 What `read_session_data` returns to the Harmony Agent leaves out the counts of
-the result: how many chose Option A, chose Option B or stayed silent. They have
-no bearing on a colour and are shown on the Panorama. Withholding them is an
-organisational guarantee, kept by the coordinator and at this gateway, and the
-chain cannot check it.
+the result and the sums of weight: how many chose Option A, chose Option B or
+stayed silent, and how much weight stands behind each. They have no bearing on
+a colour and are shown on the Panorama. Withholding them is an organisational
+guarantee, kept by the coordinator and at this gateway, and the chain cannot
+check it.
 
 ---
 
