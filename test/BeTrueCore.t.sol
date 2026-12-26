@@ -9,6 +9,7 @@ import "../src/HarmonyAgent.sol";
 import "../src/VWUEngine.sol";
 import "../contracts/RegistrationVerifier.sol";
 import "./RegistrationFixtures.sol";
+import "./DilemmaTexts.sol";
 import "./CompositionTreeStub.sol";
 
 /// @title BeTrueCoreTest
@@ -17,7 +18,7 @@ import "./CompositionTreeStub.sol";
 ///      BeTrueCore Developer Package v0.3
 ///      github.com/Dede-Qorqud/BeTrueCore
 
-contract BeTrueCoreTest is Test, RegistrationFixtures {
+contract BeTrueCoreTest is Test, RegistrationFixtures, DilemmaTexts {
 
     // ─────────────────────────────────────────────────────────────
     // CONTRACTS
@@ -488,11 +489,9 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
     /// @dev The three dilemmas of a session, told apart by one word. The first
     ///      is the one these tests act on; the other two only have to be there.
     function _three(string memory name)
-        internal pure returns (bytes32[SESSION_DILEMMAS] memory hashes)
+        internal returns (bytes32[SESSION_DILEMMAS] memory)
     {
-        hashes[0] = keccak256(bytes(name));
-        hashes[1] = keccak256(abi.encodePacked(name, ", second"));
-        hashes[2] = keccak256(abi.encodePacked(name, ", third"));
+        return _fingerprintsOf(_textsOf(name));
     }
 
     /// @dev Two sides on the first dilemma; on the other two nobody chose. The
@@ -565,7 +564,11 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
         internal
     {
         core.finalizeSession(
-            session_id, tally, _onFirst(_noReport()), _onFirst(_noReport())
+            session_id,
+            tally,
+            _onFirst(_noReport()),
+            _onFirst(_noReport()),
+            _textsOf("Test dilemma")
         );
     }
 
@@ -621,7 +624,8 @@ contract BeTrueCoreTest is Test, RegistrationFixtures {
             session_id,
             _panorama(base),
             _onFirst(_report(6,  2, 50, IBeTrueCore.Verdict.YELLOW)),
-            _onFirst(_report(12, 4, 90, IBeTrueCore.Verdict.GREEN))
+            _onFirst(_report(12, 4, 90, IBeTrueCore.Verdict.GREEN)),
+            _textsOf("Test dilemma")
         );
 
         IBeTrueCore.Session memory s = core.getSession(session_id);

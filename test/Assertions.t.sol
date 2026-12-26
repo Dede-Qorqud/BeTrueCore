@@ -9,6 +9,7 @@ import "../src/HarmonyAgent.sol";
 import "../src/VWUEngine.sol";
 import "../contracts/RegistrationVerifier.sol";
 import "./RegistrationFixtures.sol";
+import "./DilemmaTexts.sol";
 import "./CompositionTreeStub.sol";
 
 /// @title AssertionsTest
@@ -32,7 +33,7 @@ import "./CompositionTreeStub.sol";
 /// nothing here to assert. Those are listed at the end of this file as the
 /// promises the suite does not cover, rather than left to look covered.
 
-contract AssertionsTest is Test, RegistrationFixtures {
+contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
 
     EthicalMatrix  public matrix;
     HarmonyAgent   public harmony;
@@ -287,24 +288,25 @@ contract AssertionsTest is Test, RegistrationFixtures {
     /// crediting still moves the weights the next snapshot would take.
     function test_a_new_session_waits_until_the_last_is_finalized_and_credited() public {
         (uint256 session_id, uint256 roster_weight) = _openWithOneParticipant();
+        bytes32[SESSION_DILEMMAS] memory hashes = _three("next dilemma");
 
         // Still open.
         vm.prank(coordinator);
         vm.expectRevert("Previous session not finished");
-        core.openSession(_three("next dilemma"), DURATION);
+        core.openSession(hashes, DURATION);
 
         // Past its time lock and still without a result.
         vm.warp(block.timestamp + DURATION + 1);
         vm.prank(coordinator);
         vm.expectRevert("Previous session not finished");
-        core.openSession(_three("next dilemma"), DURATION);
+        core.openSession(hashes, DURATION);
 
         // Finalized and not credited.
         vm.prank(coordinator);
         _finalize(session_id, _tally(1, roster_weight, 0, 0));
         vm.prank(coordinator);
         vm.expectRevert("Previous session not finished");
-        core.openSession(_three("next dilemma"), DURATION);
+        core.openSession(hashes, DURATION);
 
         bytes32[] memory commitments = new bytes32[](1);
         int256[]  memory deltas      = new int256[](1);
@@ -315,7 +317,7 @@ contract AssertionsTest is Test, RegistrationFixtures {
 
         // Credited. The next one opens, on the weights the credit left behind.
         vm.prank(coordinator);
-        uint256 next = core.openSession(_three("next dilemma"), DURATION);
+        uint256 next = core.openSession(hashes, DURATION);
         assertEq(next, session_id + 1, "the refusals spent no session number");
         assertEq(
             core.getSession(next).roster_weight,
@@ -383,10 +385,11 @@ contract AssertionsTest is Test, RegistrationFixtures {
             address(engine),
             address(registrationVerifier)
         );
+        bytes32[SESSION_DILEMMAS] memory hashes = _three("dilemma");
 
         vm.prank(coordinator);
         vm.expectRevert("Composition tree not set");
-        unwired.openSession(_three("dilemma"), DURATION);
+        unwired.openSession(hashes, DURATION);
     }
 
     /// A session keeps the root it took when it opened. The tree goes on
@@ -693,7 +696,8 @@ contract AssertionsTest is Test, RegistrationFixtures {
             session_id,
             _tally(1, roster_weight, 0, 0),
             _onFirst(claims_green),
-            _onFirst(_noReport())
+            _onFirst(_noReport()),
+            _textsOf("dilemma")
         );
 
         assertEq(
@@ -736,7 +740,7 @@ contract AssertionsTest is Test, RegistrationFixtures {
     function test_only_the_harmony_agent_can_write_the_audit_trail() public {
         vm.prank(outsider);
         vm.expectRevert("Only HarmonyAgent");
-        matrix.triggerCell(1, 0, 1, 1, 50);
+        matrix.triggerCell(1, 0, EthicalMatrix.Side.OPTION_A, 1, 1, 50);
     }
 
     /// A cell outside the 23 x 32 matrix is refused rather than read as empty.
@@ -755,13 +759,15 @@ contract AssertionsTest is Test, RegistrationFixtures {
     /// Opening a session is the coordinator's act, and the coordinator is the
     /// community. The address that deployed the contract cannot open one.
     function test_only_the_coordinator_can_open_a_session() public {
+        bytes32[SESSION_DILEMMAS] memory hashes = _three("dilemma");
+
         vm.prank(deployer);
         vm.expectRevert("Only anti-collusion coordinator");
-        core.openSession(_three("dilemma"), DURATION);
+        core.openSession(hashes, DURATION);
 
         vm.prank(outsider);
         vm.expectRevert("Only anti-collusion coordinator");
-        core.openSession(_three("dilemma"), DURATION);
+        core.openSession(hashes, DURATION);
     }
 
     /// Crediting participation is the coordinator's act alone.
@@ -844,11 +850,9 @@ contract AssertionsTest is Test, RegistrationFixtures {
     /// @dev The three dilemmas of a session, told apart by one word. The first
     ///      is the one these tests act on; the other two only have to be there.
     function _three(string memory name)
-        internal pure returns (bytes32[SESSION_DILEMMAS] memory hashes)
+        internal returns (bytes32[SESSION_DILEMMAS] memory)
     {
-        hashes[0] = keccak256(bytes(name));
-        hashes[1] = keccak256(abi.encodePacked(name, ", second"));
-        hashes[2] = keccak256(abi.encodePacked(name, ", third"));
+        return _fingerprintsOf(_textsOf(name));
     }
 
     /// @dev Two sides on the first dilemma; on the other two nobody chose. The
@@ -896,7 +900,11 @@ contract AssertionsTest is Test, RegistrationFixtures {
         internal
     {
         core.finalizeSession(
-            session_id, tally, _onFirst(_noReport()), _onFirst(_noReport())
+            session_id,
+            tally,
+            _onFirst(_noReport()),
+            _onFirst(_noReport()),
+            _textsOf("dilemma")
         );
     }
 
