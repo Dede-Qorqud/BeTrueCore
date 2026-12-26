@@ -12,6 +12,7 @@ import "../src/Poll.sol";
 import "../contracts/RegistrationVerifier.sol";
 import "./CompositionTreeStub.sol";
 import "./DilemmaTexts.sol";
+import "./BallotVerifierStub.sol";
 
 /// @title DilemmaTextTest
 /// @notice A dilemma is hashed one way, its text is published with the result,
@@ -70,7 +71,12 @@ contract DilemmaTextTest is Test, DilemmaTexts {
         core.setCompositionTree(tree);
 
         // No entry is made here, so any address will do for the registry.
-        poll = new Poll(address(0x9), coordinator, address(core));
+        poll = new Poll(
+            address(0x9),
+            coordinator,
+            address(core),
+            address(new BallotVerifierStub())
+        );
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -259,8 +265,9 @@ contract DilemmaTextTest is Test, DilemmaTexts {
             uint8(IBeTrueCoreAntiCollusion.PollState.LOCKED)
         );
         IBeTrueCoreAntiCollusion.Message memory late;
+        IBeTrueCoreAntiCollusion.ProvenBallot memory proven;
         vm.expectRevert(abi.encodeWithSelector(Poll.PollNotActive.selector, session_id));
-        poll.publishMessage(session_id, late);
+        poll.publishMessage(session_id, late, proven);
     }
 
     /// A session whose time is over opens no poll, though its result is not out.
