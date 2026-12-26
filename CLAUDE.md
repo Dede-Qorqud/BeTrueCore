@@ -55,7 +55,7 @@ test/             BeTrueCore.t.sol — 39 tests of mechanics
                   VerifierRegistry.t.sol — 9 tests of the voting verifier
                   ThreeDilemmas.t.sol — 14 tests of a session of three
                   dilemmas and of the one ballot that answers them
-                  DilemmaText.t.sol — 11 tests of the text behind a
+                  DilemmaText.t.sol — 13 tests of the text behind a
                   fingerprint, of the poll that asks the session's own
                   questions, and of what a cell's record says about itself
                   RegistrationFixtures.sol — two real proofs, no tests of its own
@@ -71,7 +71,7 @@ docs/             ARCHITECTURE_FOUNDATION, AUTHORITY_CHAIN, MAPPING_MODEL,
 ## 2. Build and test
 
 ```bash
-forge test            # src/ + test/ — 225 tests, all passing
+forge test            # src/ + test/ — 227 tests, all passing
 forge build           # src/ only
 FOUNDRY_PROFILE=contracts forge build    # contracts/ — separate profile
 ```
@@ -159,7 +159,8 @@ options and a random line. `finalizeSession` takes the three texts, refuses the
 result if one does not match (`"Text does not match"`) and publishes them. No
 text goes into any event or argument before that call: while a session runs a
 stranger sees fingerprints alone. `openPoll` refuses dilemmas that are not the
-session's and gives the poll the session's number.
+session's and gives the poll the session's number and its closing time: there is
+one set of hours, and it is the session's.
 
 **A cell's record names its side and its source.** `CellTriggered` says Option A
 or Option B, which version of the map was in force, and that the score is agent
