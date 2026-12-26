@@ -220,6 +220,13 @@ contract Poll is IBeTrueCoreAntiCollusion {
     /// @notice Poll configurations
     mapping(uint256 => PollConfig) private polls;
 
+    /// @notice When each poll closes: the end of its session
+    /// @dev Copied from the core by openPoll. The core fixes that time when the
+    ///      session opens and has no function that moves it, so the copy cannot
+    ///      come to differ. There is no opening time beside it, because a poll
+    ///      can only be opened while its session is already running.
+    mapping(uint256 => uint256) private pollEnds;
+
     /// @notice Poll states
     mapping(uint256 => PollState) private pollStates;
 
@@ -307,16 +314,11 @@ contract Poll is IBeTrueCoreAntiCollusion {
         _;
     }
 
-    /// @dev The poll accepts joins and messages only inside the declared
-    ///      window [start_time, end_time). Before this fix the state was set
-    ///      to ACTIVE at openPoll and only end_time was checked, so a poll
-    ///      announced for later could be joined and voted in from the moment
-    ///      it was opened: the config promised a window, the code held one
-    ///      edge of it.
+    /// @dev The poll accepts joins and messages from openPoll until the end of
+    ///      its session, and not a second longer.
     modifier whenActive(uint256 poll_id) {
         if (pollStates[poll_id] != PollState.ACTIVE ||
-            block.timestamp <  polls[poll_id].start_time ||
-            block.timestamp >= polls[poll_id].end_time)
+            block.timestamp >= pollEnds[poll_id])
         {
             revert PollNotActive(poll_id);
         }
@@ -332,7 +334,11 @@ contract Poll is IBeTrueCoreAntiCollusion {
     ///      The session comes first: openSession in the core, then this. The
     ///      poll takes the number of that session, so one number stands for
     ///      both here, in the registry and in the circuit, and a session has at
-    ///      most one poll. Its time window is fixed.
+    ///      most one poll. It keeps the session's hours too: it closes when the
+    ///      session does, and no other time can be given. What the contract
+    ///      cannot hold is the start. Ballots are accepted from this call on,
+    ///      so it has to follow openSession at once, or the session loses the
+    ///      time in between.
     ///      Coordinator's public key is stored for participant encryption.
     function openPoll(PollConfig calldata config)
         external
@@ -344,8 +350,6 @@ contract Poll is IBeTrueCoreAntiCollusion {
         for (uint256 d = 0; d < SESSION_DILEMMAS; d++) {
             if (config.dilemma_hashes[d] == bytes32(0)) revert InvalidPollConfig();
         }
-        if (config.end_time <= block.timestamp)   revert InvalidPollConfig();
-        if (config.end_time <= config.start_time) revert InvalidPollConfig();
         // A cap of zero opens a poll nobody can vote in: publishMessage
         // compares the sender's count against this value, and zero makes the
         // very first message fail. The poll looks alive — joins are accepted —
@@ -362,11 +366,11 @@ contract Poll is IBeTrueCoreAntiCollusion {
 
         // The poll belongs to the session the core has open now. The core
         // counts sessions from one and keeps one open at a time, so the last
-        // number is the one: a poll for a session already finished would
-        // collect ballots nobody will count.
+        // number is the one. A session past its time has nothing left to vote
+        // in, whether or not its result is out.
         poll_id = core.getSessionCount();
         IBeTrueCore.Session memory session = core.getSession(poll_id);
-        if (session.start_time == 0 || session.finalized) revert NoOpenSession();
+        if (block.timestamp >= session.end_time) revert NoOpenSession();
 
         // PENDING is the zero value and is never written, so any other state
         // means this session already has its poll.
@@ -385,13 +389,14 @@ contract Poll is IBeTrueCoreAntiCollusion {
         pollCounter++;
 
         polls[poll_id]      = config;
+        pollEnds[poll_id]   = session.end_time;
         pollStates[poll_id] = PollState.ACTIVE;
 
         emit PollOpened(
             poll_id,
             config.dilemma_hashes,
-            config.start_time,
-            config.end_time
+            session.start_time,
+            session.end_time
         );
     }
 
@@ -627,7 +632,7 @@ contract Poll is IBeTrueCoreAntiCollusion {
 
         // Guard: the poll has to have been opened. Storage holds ACTIVE or
         // FINALIZED and nothing else, so PENDING here means no openPoll ever
-        // ran for this id. Without this check an unknown id reads end_time as
+        // ran for this id. Without this check an unknown id reads its end as
         // zero, the time lock below passes at once, and the coordinator can
         // publish a result for a poll that never existed — weights, a
         // participant count and a tally commitment, emitted and archived like
@@ -638,7 +643,7 @@ contract Poll is IBeTrueCoreAntiCollusion {
         }
 
         // Guard: time lock must have been reached
-        if (block.timestamp < polls[poll_id].end_time) {
+        if (block.timestamp < pollEnds[poll_id]) {
             revert PollNotLocked(poll_id);
         }
 
@@ -663,33 +668,28 @@ contract Poll is IBeTrueCoreAntiCollusion {
     // ══════════════════════════════════════════════════════════════════════
 
     /// @notice Check whether a poll is currently accepting messages
-    /// @dev Must agree with whenActive: both edges of the window, not one.
+    /// @dev Must agree with whenActive.
     function isPollActive(uint256 poll_id)
         external view override
         returns (bool)
     {
         return pollStates[poll_id] == PollState.ACTIVE &&
-               block.timestamp >= polls[poll_id].start_time &&
-               block.timestamp <  polls[poll_id].end_time;
+               block.timestamp < pollEnds[poll_id];
     }
 
     /// @notice Get the current state of a poll
-    /// @dev Both edges of the declared window are derived here, so this answer
-    ///      agrees with whenActive and isPollActive. Storage only ever holds
-    ///      ACTIVE or FINALIZED.
+    /// @dev The end of the session is derived here, so this answer agrees with
+    ///      whenActive and isPollActive. Storage only ever holds ACTIVE or
+    ///      FINALIZED.
     function getPollState(uint256 poll_id)
         external view override
         returns (PollState)
     {
-        if (pollStates[poll_id] == PollState.ACTIVE) {
-            // Opened, but the declared window has not started yet
-            if (block.timestamp < polls[poll_id].start_time) {
-                return PollState.PENDING;
-            }
-            // Window closed — effectively locked, awaiting finalization
-            if (block.timestamp >= polls[poll_id].end_time) {
-                return PollState.LOCKED;
-            }
+        // The session's time is over: locked, awaiting finalization.
+        if (pollStates[poll_id] == PollState.ACTIVE &&
+            block.timestamp >= pollEnds[poll_id])
+        {
+            return PollState.LOCKED;
         }
         return pollStates[poll_id];
     }
