@@ -21,6 +21,8 @@ import {IBeTrueCore, SESSION_DILEMMAS} from "./IBeTrueCore.sol";
  * It implements the full interface contract (IBeTrueCoreAntiCollusion)
  * and enforces all critical invariants:
  *   - ZK identity verification via NINNullifierRegistry
+ *   - A proof on every ballot, so that a copied entry is worth nothing to
+ *     whoever copied it
  *   - Time lock enforcement
   *   - Receipt-freeness of message CONTENT (choice not stored on-chain) —
  *     for the limit of this property see RECEIPT-FREENESS GUARANTEE — AND
@@ -41,6 +43,8 @@ import {IBeTrueCore, SESSION_DILEMMAS} from "./IBeTrueCore.sol";
  *   NINIdentityProof.circom
  *           ↓
  *   NINNullifierRegistry.verifyAndRegister()   ← called in joinPoll()
+ *           ↓
+ *   NINBallotProof.circom                      ← one proof for each ballot
  *           ↓
  *   Poll.publishMessage()                      ← encrypted ballot (event only)
  *           ↓ [time lock]
@@ -77,12 +81,13 @@ import {IBeTrueCore, SESSION_DILEMMAS} from "./IBeTrueCore.sol";
  * of a message: an observer cannot tell what choice it encodes, nor whether
  * it is the final one or an intermediate key rotation.
  *
- * It does not cover the sender. Every call here arrives from the
- * participant's own address — visible on the peer-to-peer network before
- * any block holds it, and kept in the chain's history afterwards. Since
- * the stage-A fix, this contract reads that address itself: joinedFrom and
- * messagesFrom are keyed by it. So an observer sees how many messages a
- * given person published and when, which is what a coercer needs; the
+ * It does not cover the sender. Every call here arrives from an address,
+ * visible on the peer-to-peer network before any block holds it, and kept in
+ * the chain's history afterwards. This contract no longer reads that address:
+ * since 26 December 2026 a ballot is known by the label its sender entered
+ * under and by a proof. The label stands in the arguments of every ballot, so
+ * the ballots of one label are seen to belong together, and whoever knows
+ * whose label it is sees how many ballots that person sent and when. The
  * content stays hidden, the act of rotating does not.
  *
  * One poll carries all three dilemmas of a session, and one message answers
@@ -91,9 +96,10 @@ import {IBeTrueCore, SESSION_DILEMMAS} from "./IBeTrueCore.sol";
  * long as every ballot encrypts to one length, which this contract cannot
  * check; see Message in IBeTrueCoreAntiCollusion.sol.
  *
- * Removing the sender from view means relaying the calls — see the note on
- * joinedFrom at publishMessage for why that cannot be done while the join
- * check is keyed by address. AUTHORITY_CHAIN.md §11, audit lens B5.
+ * Removing the sender from view means having somebody else carry the calls.
+ * Nothing in this file stands in the way of that any more: either call may
+ * come from any address. What is still missing is a carrier that does not
+ * itself name the sender. AUTHORITY_CHAIN.md §11, audit lens B5.
  *
  * Nor does it cover a coercer who holds the message key. Rotation answers
  * "show me what you chose"; it does not answer "hand me the key", because
@@ -110,6 +116,9 @@ import {IBeTrueCore, SESSION_DILEMMAS} from "./IBeTrueCore.sol";
 
 /// @notice Minimal interface for NINNullifierRegistry
 /// @dev Only the functions Poll.sol needs
+///      The registry is the only place a label is spent and the only place it
+///      is looked up. Poll kept a second list of its own until 26 December 2026,
+///      and the core a third.
 interface ININNullifierRegistry {
     function verifyAndRegister(
         uint256           sessionId,
@@ -122,6 +131,22 @@ interface ININNullifierRegistry {
     function isNullifierUsed(
         uint256 sessionId,
         bytes32 nullifier
+    ) external view returns (bool);
+}
+
+/// @notice The verifier snarkjs exported for circuits/NINBallotProof.circom
+/// @dev Four public signals, outputs first:
+///        [0] nullifier           the label this person entered under
+///        [1] seat_seal           the leaf, hidden
+///        [2] external_nullifier  the session number, which is the poll's
+///        [3] ballot_hash         what ballotHash below returns
+///      The order is the circuit's. test/BallotProof.t.sol holds it.
+interface IBallotProofVerifier {
+    function verifyProof(
+        uint256[2]    calldata _pA,
+        uint256[2][2] calldata _pB,
+        uint256[2]    calldata _pC,
+        uint256[4]    calldata _pubSignals
     ) external view returns (bool);
 }
 
@@ -147,6 +172,11 @@ contract Poll is IBeTrueCoreAntiCollusion {
 
     /// @notice Connected ZK identity registry
     ININNullifierRegistry public immutable nullifierRegistry;
+
+    /// @notice Checks the proof that comes with every ballot
+    /// @dev Fixed at deployment, with no setter: whoever held one could point
+    ///      this contract at a verifier that accepts anything.
+    IBallotProofVerifier public immutable ballotVerifier;
 
     /// @notice The core whose sessions these polls belong to
     /// @dev Fixed at deployment, with no setter. Whoever could repoint it could
@@ -236,23 +266,24 @@ contract Poll is IBeTrueCoreAntiCollusion {
     /// @notice Message counts per poll
     mapping(uint256 => uint256) private messageCounts;
 
-    /// @notice Addresses that joined each poll
-    /// @dev joinPoll is sent from the participant's own address, so recording
-    ///      it discloses nothing the transaction did not already show. It is
-    ///      what lets publishMessage reject a stranger without naming a
-    ///      nullifier — naming one would let a coercer observe whether a
-    ///      participant rotated their key after being told not to.
-    mapping(uint256 => mapping(address => bool)) private joinedFrom;
-
-    /// @notice Message counts per participant within a poll
+    /// @notice Ballots sent under each entry label within a poll
     /// @dev The limit belongs to each participant, not to the poll as a whole.
     ///      A poll-wide limit means the first to arrive can exhaust the budget
     ///      of everyone else — key rotation would become first-come-first-served.
-    mapping(uint256 => mapping(address => uint256)) private messagesFrom;
-
-    /// @notice Participant join status: poll_id → nullifier → joined
-    /// @dev Nullifier is session-specific — no link to identity
-    mapping(uint256 => mapping(bytes32 => bool)) private joined;
+    ///
+    ///      Keyed by the label and not by the sending address. Until 26 December
+    ///      2026 it was the address, and then whoever sent a copied entry first
+    ///      held the seat and the ballots with it. Nobody but the holder of the
+    ///      secret can move a count here, because every ballot is proved.
+    ///
+    ///      It is also the number of the last ballot, and the next one has to
+    ///      be proved for the number after it. That is what stops an old ballot
+    ///      from being sent again on top of a newer one.
+    ///
+    ///      There is no getter, on purpose. The application knows how many
+    ///      ballots it sent. A public one would answer a coercer's question
+    ///      without his having to read a single call.
+    mapping(uint256 => mapping(bytes32 => uint256)) private ballotsUnder;
 
     /// @notice Join counts per poll
     /// @dev Not public. The count rises by one per joinPoll transaction, and
@@ -278,8 +309,8 @@ contract Poll is IBeTrueCoreAntiCollusion {
     error PollNotLocked(uint256 poll_id);
     error PollNotFound(uint256 poll_id);
     error PollAlreadyFinalized(uint256 poll_id);
-    error AlreadyJoined(uint256 poll_id, bytes32 nullifier);
     error NotJoined(uint256 poll_id);
+    error InvalidBallotProof(uint256 poll_id);
     error MessageLimitReached(uint256 poll_id);
     error InvalidPollConfig();
     error NoOpenSession();
@@ -294,13 +325,21 @@ contract Poll is IBeTrueCoreAntiCollusion {
     /// @param _nullifierRegistry Address of the deployed NINNullifierRegistry
     /// @param _coordinator       Anti-collusion coordinator address
     /// @param _core              Address of the deployed BeTrueCoreCore
-    constructor(address _nullifierRegistry, address _coordinator, address _core) {
+    /// @param _ballotVerifier    Address of the deployed BallotProofVerifier
+    constructor(
+        address _nullifierRegistry,
+        address _coordinator,
+        address _core,
+        address _ballotVerifier
+    ) {
         require(_nullifierRegistry != address(0), "Registry: zero address");
         require(_coordinator       != address(0), "Coordinator: zero address");
         require(_core              != address(0), "Core: zero address");
+        require(_ballotVerifier.code.length != 0, "No ballot verifier at this address");
 
         nullifierRegistry = ININNullifierRegistry(_nullifierRegistry);
         core              = ISessionSource(_core);
+        ballotVerifier    = IBallotProofVerifier(_ballotVerifier);
         coordinator       = _coordinator;
         deployer          = msg.sender;
     }
@@ -406,45 +445,34 @@ contract Poll is IBeTrueCoreAntiCollusion {
 
     /// @notice Join a poll by proving ZK identity
     /// @dev Verifies the Groth16 proof via NINNullifierRegistry.
-    ///      One join per nullifier per poll (Sybil prevention).
-    ///      Subsequent messages (key rotation) do not require a new proof.
+    ///      One join per nullifier per poll (Sybil prevention), and the
+    ///      registry is what refuses the second one.
     ///
-    ///      Open, structural — not fixable in this file. The proof is not
-    ///      bound to the sender: the circuit takes no sender signal, so the
-    ///      arguments of this call are a bearer token. They travel across
-    ///      the network in the open before reaching a block, and whoever
-    ///      copies them can send them first from their own address: the
-    ///      nullifier is spent, joinedFrom is set for the stranger, and the
-    ///      rightful participant is turned away with AlreadyJoined.
+    ///      The proof is not bound to the sender, and that is now harmless. The
+    ///      arguments of this call are a bearer paper: they travel across the
+    ///      network in the open before reaching a block, and whoever copies them
+    ///      can send them first. What that does is enter the person the proof
+    ///      was made by. The sender gets nothing for himself, because no address
+    ///      is recorded here and publishMessage asks every ballot for a proof
+    ///      that only the holder of the secret can make.
     ///
-    ///      The stranger learns neither the identity nor the choice of the
-    ///      participant. But joinedFrom is the same mark publishMessage
-    ///      reads, so the stolen seat carries the right to publish, up to
-    ///      max_messages. One record in the session then belongs to someone
-    ///      outside the community: the count of participants still agrees,
-    ///      the set of them does not. Denial of entry and substitution of
-    ///      signal are different failures, and this one is both.
+    ///      Until 26 December 2026 the sending address was recorded, and it was
+    ///      the address that could publish. A copied entry then took the seat:
+    ///      the stranger voted and the participant was turned away. The count of
+    ///      participants still agreed, the set of them did not.
     ///
-    ///      Under lens B6 the same opening has a second use. A coercer who
-    ///      demands the arguments of this call — "prove to me that you
-    ///      entered" — sends them first and takes the seat, and with it the
-    ///      publishing right the participant needed for re-choice. It is the
-    ///      handed-over-key case one step earlier: what is handed over is the
-    ///      entry proof rather than the message key. The direction chosen on
-    ///      14.10.2026 closes both at once.
+    ///      For the application this means one thing. When this call is refused
+    ///      with NullifierAlreadyUsed, the participant is in, whoever carried
+    ///      the call. Go on to the ballot.
     ///
-    ///      The OnlyPoll check added to the registry in A-13 does not help —
-    ///      the call does come through this contract. Same shape as the
-    ///      EthicalMatrix check bypassed one level up (A-08).
+    ///      A coercer who demands the arguments of this call — "prove to me that
+    ///      you entered" — can still send them himself, and learns the label by
+    ///      it. He does not get the right to publish. What he can do with the
+    ///      label is stated at publishMessage.
     ///
-    ///      Direction chosen 14.10.2026: the ZK proof of prior join named at
-    ///      publishMessage, not the sender address as a public signal of the
-    ///      circuit. The proof keeps both properties at once — a stolen join
-    ///      becomes worthless, because publishing requires proving knowledge
-    ///      of the secret behind the nullifier, and the sender can still be
-    ///      taken out of view later. Binding the circuit to the sender would
-    ///      close the theft at the price of fixing the address in place for
-    ///      good. Phase 2 work, not an edit to this file.
+    ///      The sending address is not a public signal of either circuit. It
+    ///      would have stopped the theft too, at the price of fixing the address
+    ///      in place for good, and the sender is still to be taken out of view.
     ///
     ///      TODO(ERC-8281): After successful join, call ERC-8281 to issue
     ///      an L1 observation commitment envelope:
@@ -462,11 +490,6 @@ contract Poll is IBeTrueCoreAntiCollusion {
         override
         whenActive(poll_id)
     {
-        // Guard: one join per nullifier per poll
-        if (joined[poll_id][nullifier]) {
-            revert AlreadyJoined(poll_id, nullifier);
-        }
-
         // Verify ZK identity proof via NINNullifierRegistry
         // Checks: Merkle membership + nullifier freshness
         // Uses poll_id as the external_nullifier (session ID in the circuit)
@@ -480,15 +503,12 @@ contract Poll is IBeTrueCoreAntiCollusion {
 
         if (!verified) revert ZKVerificationFailed();
 
-        // Mark as joined — key rotation messages do not need a new proof.
-        // Note what this single call puts together in public: the nullifier
-        // in its arguments and the sender's address in its envelope, both
-        // visible before the block. The nullifier does not link a person
-        // across polls, but one wallet used in several polls links its own
-        // nullifiers to each other. Recording the address below adds
-        // nothing to that — it is already shown by the call itself.
-        joined[poll_id][nullifier] = true;
-        joinedFrom[poll_id][msg.sender] = true;
+        // Nothing is recorded here about who sent the call. The label is spent
+        // in the registry, and every ballot proves that it is its own.
+        // What an observer still sees is both side by side: the nullifier in
+        // the arguments and an address on the envelope, visible before the
+        // block. The nullifier does not link a person across polls, but one
+        // wallet used in several polls links its own nullifiers to each other.
         joinCounts[poll_id]++;
 
         emit ParticipantJoined(
@@ -504,6 +524,32 @@ contract Poll is IBeTrueCoreAntiCollusion {
     // PARTICIPANT — PUBLISH MESSAGE (vote or key rotation)
     // ══════════════════════════════════════════════════════════════════════
 
+    /// @notice What the proof of a ballot is made for
+    /// @dev The one place that says how this number is taken. The application
+    ///      asks for it here and proves the answer, so the two cannot drift.
+    ///
+    ///      It covers everything that would make a copy useful somewhere else:
+    ///      the chain, this contract, the session, the number of the ballot and
+    ///      the whole message. The last eight bits are dropped so that the value
+    ///      always fits the field of the circuit and has one form only.
+    /// @param poll_id       The session's number
+    /// @param ballot_number 1 for the first ballot of this participant in this
+    ///                      session, then one more each time
+    /// @param message       The ballot exactly as it will be sent
+    function ballotHash(
+        uint256          poll_id,
+        uint256          ballot_number,
+        Message calldata message
+    ) public view override returns (uint256) {
+        return uint256(keccak256(abi.encode(
+            block.chainid,
+            address(this),
+            poll_id,
+            ballot_number,
+            message
+        ))) >> 8;
+    }
+
     /// @notice Submit an encrypted message — a ballot, or a key rotation
     /// @dev Can be called multiple times by the same participant.
     ///      Each call carries the whole ballot, all three dilemmas, and
@@ -511,63 +557,77 @@ contract Poll is IBeTrueCoreAntiCollusion {
     ///      The coordinator processes all messages off-chain after the time lock
     ///      and uses only the last valid key's message.
     ///
+    ///      WHOSE BALLOT IT IS. Not the sender's, because the sender is not
+    ///      asked. The proof shows that whoever made it knows the secret behind
+    ///      the label that entered, and that it was made for this ballot under
+    ///      this number. A copy sent by somebody else therefore delivers the
+    ///      same ballot of the same person, once.
+    ///
+    ///      THE SEAL. seat_seal hides the leaf this ballot belongs to and is
+    ///      what the state transition circuit opens. See ProvenBallot in
+    ///      IBeTrueCoreAntiCollusion.sol.
+    ///
     ///      RECEIPT-FREENESS — what it covers and what it does not:
     ///      - encrypted_data is emitted as an event, never stored in state;
     ///        it is still a public argument of this call, visible on the
     ///        network before the block and kept in the chain's history
-    ///      - An observer cannot determine the choice, nor whether this is
-    ///        the final message. The sender is another matter: the call
-    ///        comes from the participant's own address, and the check
-    ///        below reads that address
-    ///      - A coercer who demands "proof" of a choice receives an
-    ///        intermediate message that is cryptographically indistinguishable
-    ///        from the final one. What is not hidden from that coercer is
-    ///        how many messages the person published and when: message_index
-    ///        and timestamp in the event, the address in the call. The
-    ///        content of a rotation is protected; the fact of rotating is
-    ///        not. See the limit stated in the file header.
+    ///      - An observer cannot determine the choice, nor whether this ballot
+    ///        is a valid one. This contract does not know either and must not
+    ///        say anything about it
+    ///      - A coercer who demands "proof" of a choice receives a message
+    ///        that may have been replaced or may count for nothing. What is not
+    ///        hidden from whoever knows this person's label is how many ballots
+    ///        came under it and when. "Send nothing more" can be checked by
+    ///        looking. The content of a rotation is protected; the fact of
+    ///        rotating is not. See the limit stated in the file header.
     ///
-    ///      GAS NOTE: ~50k gas per message on Optimism L2.
-    ///      For 100 participants × 3 messages = 15M gas total.
+    ///      GAS NOTE: the check of the proof is most of the cost of this call.
+    ///      The measured figure is in docs/MACI_ENGINEER_PACKAGE.md, Known
+    ///      Constraints.
     function publishMessage(
-        uint256          poll_id,
-        Message calldata message
+        uint256               poll_id,
+        Message      calldata message,
+        ProvenBallot calldata proven
     )
         external
         override
         whenActive(poll_id)
     {
-        // Guard: only an address that joined this poll may publish.
-        // The comment that stood here described this check; the check itself
-        // was never written, so any address could publish and exhaust the
-        // poll-wide message limit, locking out the people who had joined.
-        // In production this becomes a ZK proof of prior join, which removes
-        // the address from the picture too (see MACI_ENGINEER_PACKAGE.md).
-        // Until then the two cannot both hold. This check, and the per-
-        // participant limit beneath it, are keyed by the sender's address,
-        // so they work only while that address is the participant's own.
-        // Relay the calls and joinedFrom holds the relayer: the publishing
-        // right passes to whoever goes through it, and the message budget
-        // becomes one budget for all of them — the first-come-first-served
-        // that this very fix removed. The proof of prior join is the only
-        // path that keeps both properties at once. Audit lens B5.
-        if (!joinedFrom[poll_id][msg.sender]) revert NotJoined(poll_id);
+        // Guard: the label has to have entered this session. Entry is where
+        // membership was proved, so without this line a ballot would only show
+        // that its sender knows some secret.
+        if (!nullifierRegistry.isNullifierUsed(poll_id, proven.nullifier)) {
+            revert NotJoined(poll_id);
+        }
 
         // Anti-spam: the limit is per participant, not per poll, and it is one
         // for all three dilemmas: a ballot does not say which answer changed.
-        // It is counted against the sending address, and once spent it is
-        // spent for good: publishing requires joinedFrom for that same
-        // address, and a second joinPoll with the same nullifier is rejected,
-        // so no fresh address restores the budget. A coercer who makes the
-        // participant spend the cap in his presence has closed re-choice for
-        // the rest of the window and keeps the choice he picked. The cap is
-        // needed against spam; this is its price. The number was set by the
-        // design, twenty actions a session, with that price in view. Audit
-        // lens B6.
-        if (messagesFrom[poll_id][msg.sender] >= polls[poll_id].max_messages) {
+        // Once spent it is spent for good. A coercer who makes the participant
+        // spend the cap in his presence has closed re-choice for the rest of
+        // the window and keeps the choice he picked. The cap is needed against
+        // spam; this is its price. The number was set by the design, twenty
+        // actions a session, with that price in view. Audit lens B6.
+        uint256 sent = ballotsUnder[poll_id][proven.nullifier];
+        if (sent >= polls[poll_id].max_messages) {
             revert MessageLimitReached(poll_id);
         }
-        messagesFrom[poll_id][msg.sender]++;
+
+        // Guard: the proof. The hash is computed here from the call itself and
+        // never taken from the sender, so a proof made for another ballot,
+        // another number, another session or another chain does not fit.
+        uint256[4] memory signals = [
+            uint256(proven.nullifier),
+            proven.seat_seal,
+            poll_id,
+            ballotHash(poll_id, sent + 1, message)
+        ];
+        if (!ballotVerifier.verifyProof(
+                proven.proof_a, proven.proof_b, proven.proof_c, signals))
+        {
+            revert InvalidBallotProof(poll_id);
+        }
+
+        ballotsUnder[poll_id][proven.nullifier] = sent + 1;
 
         uint256 msg_index = messageCounts[poll_id];
         messageCounts[poll_id]++;
@@ -580,9 +640,11 @@ contract Poll is IBeTrueCoreAntiCollusion {
             msg_index,
             message.encrypted_data,
             message.ephemeral_pk,
+            proven.seat_seal,
             block.timestamp
-            // Participant identity NOT emitted — see the limit stated in the
-            // file header
+            // The label is NOT emitted. It stands in the arguments of the call,
+            // and there is no reason to write into the archive which ballots
+            // belong together. See the limit stated in the file header
         );
     }
 
@@ -703,11 +765,12 @@ contract Poll is IBeTrueCoreAntiCollusion {
     }
 
     /// @notice Check whether a nullifier has already joined this poll
+    /// @dev Asked of the registry. No list is kept here.
     function hasJoined(uint256 poll_id, bytes32 nullifier)
         external view override
         returns (bool)
     {
-        return joined[poll_id][nullifier];
+        return nullifierRegistry.isNullifierUsed(poll_id, nullifier);
     }
 
     /// @notice Get poll result (only after finalization)

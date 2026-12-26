@@ -64,9 +64,10 @@ function dilemmaFingerprint(string memory text) pure returns (bytes32) {
 /// Constitutional principle: AI is the notary. The human is the author.
 /// Paradigm: secret citizen — transparent decision
 ///
-/// Data protection note. Two of the values declared here are pseudonyms in the
+/// Data protection note. Two of the values this package takes are pseudonyms in the
 /// legal sense, not an absence of identifiers: the identity commitment passed
-/// to register, and the session-bound nullifier passed to submitChoice. Each
+/// to register, and the session-bound nullifier, which is not passed to this
+/// contract at all but to Poll.sol, at entry and with every ballot. Each
 /// travels in calldata and stays in the chain's history, and a pseudonym that
 /// distinguishes one participant within a context is an identifier under EU
 /// data protection law. Nothing declared here carries a name, an address or a
@@ -439,31 +440,6 @@ interface IBeTrueCore {
     function register(
         bytes32 identity_commitment,
         bytes calldata zk_proof
-    ) external;
-
-    /// @notice Submit a choice for a session. On this path it cannot be updated.
-    /// @dev The implementation says the same thing at its own declaration, and
-    ///      the interface is not to widen it. In BeTrueCoreCore the first call
-    ///      marks the nullifier used and a second call carrying it is refused;
-    ///      no other nullifier exists for the same session, since it is derived
-    ///      from the participant's secret and the session id. Key rotation —
-    ///      many messages, only the last one counted — lives in
-    ///      Poll.publishMessage, which keys its per-participant budget by the
-    ///      sending address. The two nullifier registries are to be unified
-    ///      after stage B, and whatever unifies them decides which of the two
-    ///      behaviours this path keeps.
-    /// @param session_id Active session ID
-    /// @param encrypted_choice Encrypted ballot: one answer per dilemma of the
-    ///        session, silence included, in one ciphertext. Receipt-freeness holds inside
-    ///        the protocol perimeter, for a participant who holds their own
-    ///        key; it does not hold against observation at the moment of
-    ///        choosing, nor against a key held by someone else
-    ///        (docs/AUTHORITY_CHAIN.md §12)
-    /// @param zk_nullifier ZK nullifier preventing a second entry in this session
-    function submitChoice(
-        uint256 session_id,
-        bytes calldata encrypted_choice,
-        bytes32 zk_nullifier
     ) external;
 
     // ─────────────────────────────────────────────────────────────

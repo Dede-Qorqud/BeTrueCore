@@ -27,7 +27,9 @@ import {SESSION_DILEMMAS} from "./IBeTrueCore.sol";
  *         ↓
  *   L1 (Proofs) ← THIS INTERFACE
  *     NINNullifierRegistry.sol  — verifies ZK identity proof, registers nullifier
- *     Poll.sol                  — accepts encrypted messages, enforces time lock
+ *     Poll.sol                  — accepts encrypted messages, each with a proof
+ *                                 of whose it is (NINBallotProof.circom),
+ *                                 enforces time lock
  *     IBeTrueCoreAntiCollusion  — contract boundary between L1 and L2
  *         ↓
  *   L2 (Execution)
@@ -182,6 +184,34 @@ interface IBeTrueCoreAntiCollusion {
         ///      Key rotation: each new message may use a different ephemeral key.
         ///      Only the last valid key's message is counted.
         uint256[2] ephemeral_pk;
+    }
+
+    /// @notice What comes with every ballot and shows whose it is
+    /// @dev Made on the participant's device by circuits/NINBallotProof.circom,
+    ///      anew for each ballot. The number the proof is made for comes from
+    ///      ballotHash below.
+    struct ProvenBallot {
+        /// @dev The label this participant entered the session under. Public
+        ///      since entry. It ties the ballots of one participant in one
+        ///      session together for anyone who reads the calls, and ties
+        ///      nothing across sessions.
+        bytes32 nullifier;
+
+        /// @dev Poseidon(leaf, session, blinding): the leaf of this participant
+        ///      in the composition tree, hidden. The state transition circuit
+        ///      opens it, and has to, because the encrypted text alone could
+        ///      claim anybody's leaf.
+        ///
+        ///      The blinding value goes inside encrypted_data. It is drawn anew
+        ///      for each ballot and at full width. The leaves are public, so a
+        ///      value that can be guessed gives the leaf away, and one used
+        ///      twice shows two ballots to be of one person. No contract and no
+        ///      circuit can check that: it is an obligation of the application.
+        uint256 seat_seal;
+
+        uint256[2]    proof_a;
+        uint256[2][2] proof_b;
+        uint256[2]    proof_c;
     }
 
     /// @notice Poll configuration set at opening
@@ -353,7 +383,12 @@ interface IBeTrueCoreAntiCollusion {
         uint256         message_index,
         bytes           encrypted_data,
         uint256[2]      ephemeral_pk,
+        uint256         seat_seal,
         uint256         timestamp
+        // seat_seal hides the leaf the ballot belongs to and is a fresh random
+        // number each time, so it neither names a participant nor shows that
+        // two ballots are of one. Whoever drew the blinding value can open it,
+        // and the coordinator can, who has to know the leaf in any case.
         // No participant identifier is included. That is not anonymity: the
         // message arrives in a transaction sent from the participant's own
         // address, and message_index together with timestamp gives the order
@@ -415,12 +450,11 @@ interface IBeTrueCoreAntiCollusion {
     ///      Verifies ZK proof via NINNullifierRegistry (Sybil prevention).
     ///      Multiple calls with the same nullifier are rejected.
     ///      ERC-8281 L1 attachment point: observation commitment is issued here.
-    ///      Note the wording: per nullifier, not per participant. The proof
-    ///      carries no sender signal, so nothing here binds the call to the
-    ///      person who built it. This concerns who constructed the proof, not
-    ///      who sent the call — the sending address is visible either way; see
-    ///      ParticipantJoined. Consequences are set out at joinPoll in
-    ///      Poll.sol; they are structural and not closed by this interface.
+    ///      Anyone may carry the call. The proof names no sender, so a copy sent
+    ///      by a stranger enters the person who made it and gives the stranger
+    ///      nothing. Who may publish is decided at publishMessage, by a proof
+    ///      and not by an address. The sending address is visible either way;
+    ///      see ParticipantJoined.
     /// @param poll_id         The active poll to join
     /// @param nullifier       Session-specific nullifier from NINIdentityProof circuit
     /// @param zk_proof_a      Groth16 proof element A
@@ -450,10 +484,21 @@ interface IBeTrueCoreAntiCollusion {
     ///      here — see CORE PROPERTY — RECEIPT-FREENESS above. Audit lens B6.
     /// @param poll_id Active poll ID
     /// @param message Encrypted message with ephemeral public key
+    /// @param proven  Whose ballot it is: the entry label, the seal and a proof
+    ///                made for ballotHash(poll_id, its number, message)
     function publishMessage(
-        uint256         poll_id,
-        Message calldata message
+        uint256               poll_id,
+        Message      calldata message,
+        ProvenBallot calldata proven
     ) external;
+
+    /// @notice The number a ballot's proof is made for
+    /// @param ballot_number 1 for this participant's first ballot of the session
+    function ballotHash(
+        uint256          poll_id,
+        uint256          ballot_number,
+        Message calldata message
+    ) external view returns (uint256);
 
     // ══════════════════════════════════════════════════════════════════════
     // VIEW FUNCTIONS
