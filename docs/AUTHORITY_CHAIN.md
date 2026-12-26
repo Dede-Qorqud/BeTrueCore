@@ -568,14 +568,33 @@ refusal from passing unseen.
 **What makes a report checkable afterwards.** The session carries a 32-byte
 commitment to the text of each of its three dilemmas, published when the
 session opens. It fixes
-which text was in force, so a report can later be read against the text the
-agent actually read, and a text substituted afterwards does not match. Open
-item: which commitment function is used, and where the text itself is
-published, are not fixed anywhere in the code. Until they are, the commitment
-binds the text the coordinator supplied — not the text the community chose. The
-second half of the same gap: nothing links the dilemmas opened at L1 to those
-opened at L2, and nothing shows that either set came from the agenda the community
-selected.
+which text was in force, so a report can later be read against that text, and a
+text substituted afterwards does not match.
+
+Since 26.12.2026 both halves of this are fixed in the code. The commitment is
+SHA-256 over the whole of what the participants read, the question and both
+options in the language of the original, with a random line at the end. One
+function says so, `dilemmaFingerprint` in `src/IBeTrueCore.sol`, and a stranger
+repeats it with a tool already on their machine. The text is published with the
+result: `finalizeSession` takes the three texts, refuses the result if one of
+them does not match, and writes each to the log as `DilemmaPublished`. Until
+then the participants see the texts and a stranger sees three fingerprints. The
+random line is there so that a stranger who guesses a wording cannot confirm it
+while the session runs. It does not stop a participant from showing the text.
+
+Two costs come with it, and both are accepted. A text once published cannot be
+taken back, so a dilemma that names a person names them for good, and nothing in
+the contract can notice that. And a text that is lost leaves its session
+unfinished, which holds back every session after it.
+
+The dilemmas of the vote and of the session are one set: `openPoll` in
+`src/Poll.sol` reads the session from the core, takes its number and refuses any
+dilemma that is not the session's.
+
+Open item: nothing shows that the three came from the agenda the community
+selected. The commitment binds the text the coordinator supplied, and the
+selection leaves no trace on the chain. Nor does the chain show that the agent
+read the published text. It shows which text its report has to be read against.
 
 **The shape of the claim, stated once.** The protocol does not make an injected
 report impossible. It removes the leverage such a report would need in order to
@@ -584,12 +603,13 @@ rule no agent can change, and checkable against a text that was fixed before
 the reading. A signal from L5 carries the standing of a witness statement, not
 of a proof, and no text of this project should present it as a measurement.
 
-The corresponding statements in the code are at the input-surface section and
-the constitutional constraint in `docs/L5_MANAGED_AGENTS.md`, at the header
+The corresponding statements in the code are at `dilemmaFingerprint` in
+`src/IBeTrueCore.sol`, at `openPoll` in `src/Poll.sol`, at the input-surface
+section and the constitutional constraint in `docs/L5_MANAGED_AGENTS.md`, at the header
 block and `computeFinalVerdict` in `src/HarmonyAgent.sol`, at `_cellKey` and
 `triggerCell` in `src/EthicalMatrix.sol`, at `encrypted_data` and
-`dilemma_hashes` in `src/IBeTrueCoreAntiCollusion.sol`, and at the header block
-and `openSession` in `src/BeTrueCoreCore.sol`.
+`dilemma_hashes` in `src/IBeTrueCoreAntiCollusion.sol`, and at the header block,
+`openSession` and `finalizeSession` in `src/BeTrueCoreCore.sol`.
 
 ---
 
