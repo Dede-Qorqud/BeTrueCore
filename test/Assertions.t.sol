@@ -233,22 +233,23 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
         }
     }
 
-    /// A recorded choice carries the session and nothing else — no participant,
-    /// no nullifier, no ciphertext.
-    function test_a_recorded_choice_carries_nothing_but_the_session() public {
+    /// The core takes no choice. It used to keep a door of its own for one, with
+    /// no proof behind it: any label could be spent there by anybody, and a
+    /// person who had voted in the poll could vote once more. A ballot has one
+    /// door, Poll.publishMessage. The call below is the one that used to work.
+    function test_the_core_has_no_door_for_a_choice() public {
         vm.prank(coordinator);
         uint256 session_id = core.openSession(_three("dilemma"), DURATION);
 
-        vm.recordLogs();
         vm.prank(outsider);
-        core.submitChoice(session_id, hex"deadbeef", keccak256("nullifier"));
-
-        Vm.Log[] memory entries = vm.getRecordedLogs();
-        assertEq(entries.length, 1, "one event per recorded choice");
-        assertEq(entries[0].topics.length, 2, "the session id and nothing further");
-        assertEq(entries[0].topics[0], keccak256("ChoiceRecorded(uint256)"));
-        assertEq(uint256(entries[0].topics[1]), session_id);
-        assertEq(entries[0].data.length, 0, "no data field at all");
+        (bool taken, bytes memory answer) = address(core).call(
+            abi.encodeWithSignature(
+                "submitChoice(uint256,bytes,bytes32)",
+                session_id, hex"deadbeef", keccak256("nullifier")
+            )
+        );
+        assertFalse(taken, "the core took a choice");
+        assertEq(answer.length, 0, "there is no such function, not a refusal by one");
     }
 
     /// No one but the engine's coordinator contract can ask whether an address
@@ -620,21 +621,6 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
         vm.expectRevert("Already finalized");
         _finalize(session_id, r);
         vm.stopPrank();
-    }
-
-    /// A nullifier cannot be spent twice: one entry per participant per session.
-    function test_a_nullifier_cannot_be_spent_twice() public {
-        vm.prank(coordinator);
-        uint256 session_id = core.openSession(_three("dilemma"), DURATION);
-
-        bytes32 nullifier = keccak256("nullifier");
-
-        vm.prank(outsider);
-        core.submitChoice(session_id, hex"01", nullifier);
-
-        vm.prank(outsider);
-        vm.expectRevert("Nullifier already used");
-        core.submitChoice(session_id, hex"02", nullifier);
     }
 
     // ══════════════════════════════════════════════════════════════════════

@@ -40,8 +40,9 @@ pragma solidity ^0.8.24;
  * without a valid proof, and that is what this one does. The circuit is not
  * written. Nothing here should be read as evidence that the constraint exists.
  * A reviewer looking for it must look in the circuit, by name, and today will
- * not find it: circuits/ holds NINCommitment.circom, NINIdentityProof.circom
- * and NINExitProof.circom, and none of the three reads a message.
+ * not find it: circuits/ holds NINCommitment.circom, NINIdentityProof.circom,
+ * NINExitProof.circom and NINBallotProof.circom. The last one shows who sent a
+ * message and seals the leaf it belongs to. None of the four reads a message.
  *
  * The second thing it does not do is accept messages. src/Poll.sol does that,
  * and already holds the session window, the cap of twenty ballots per
@@ -78,7 +79,13 @@ pragma solidity ^0.8.24;
  *   1. IStateTransitionVerifier. The processing circuit and its verifier do
  *      not exist. When written, it carries three answers per leaf and not
  *      one: a message is a ballot for all three dilemmas of the session, and
- *      the last one replaces the one before it whole. Until one is wired, processBatch reverts and the session
+ *      the last one replaces the one before it whole. It also opens the
+ *      seal of each message: src/Poll.sol publishes seat_seal, the ciphertext
+ *      carries the blinding value, and the circuit has to recompute
+ *      Poseidon(leaf, session, blinding) for the leaf it applies the message
+ *      to. A message whose seal does not open to that leaf counts for nothing.
+ *      Without this a participant could name somebody else's leaf inside the
+ *      ciphertext, where no contract sees it. Until one is wired, processBatch reverts and the session
  *      state cannot move. The address is fixed at deployment and has no
  *      setter, for the reason given at the registrar in CompositionTree.sol:
  *      a setter is a standing power able to point this contract at a verifier
@@ -159,7 +166,7 @@ interface IRosterWeights {
 ///      The constraint of Requirement 2 is INSIDE this circuit and nowhere
 ///      else. Binding each message to the leaf index it claims, before any
 ///      test of validity runs, is the one thing a reader of this file cannot
-///      confirm from this file.
+///      confirm from this file. What it binds by is the seal, see NAMED PLACE 1.
 interface IStateTransitionVerifier {
     function verifyTransition(
         uint256[2]    calldata proof_a,

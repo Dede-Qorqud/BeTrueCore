@@ -20,17 +20,17 @@ import "./VWUEngine.sol";
 /// Pre-block visibility (audit lens B5)
 /// Every argument this contract receives is visible on the peer-to-peer
 /// network before it reaches a block, and stays in the chain's history
-/// afterwards: the commitment in register(), the nullifier and the
-/// encrypted choice in submitChoice(), and in applySessionParticipation()
+/// afterwards: the commitment in register(), and in applySessionParticipation()
 /// the full list of commitments together with the per-person session data
-/// aligned to it. Removing a field from an event does not remove it from
+/// aligned to it. No choice reaches this contract. Entry and ballots go
+/// through Poll.sol alone since 26 December 2026. Removing a field from an event does not remove it from
 /// the call. 
 /// Stage A closed the log; it did not close the input.
 /// See AUTHORITY_CHAIN.md §11.
 ///
 /// Participant-authored text reaches this contract once (audit lens B1)
 /// A session is opened with the fingerprint of each of its three dilemmas, and
-/// a choice arrives encrypted: one ballot, one answer per dilemma. The texts
+/// the ballots, encrypted, stay with Poll.sol. The texts
 /// themselves come with the result. finalizeSession compares each with the
 /// fingerprint, writes it to the log and reads nothing else out of it. Nothing
 /// in this file branches on what a text says, so nothing here can be steered by
@@ -121,9 +121,6 @@ contract BeTrueCoreCore is IBeTrueCore {
 
     /// @notice Session results (after coordinator finalization)
     mapping(uint256 => SessionResult) private sessionResults;
-
-    /// @notice ZK nullifier registry — prevents double-voting
-    mapping(bytes32 => bool) private usedNullifiers;
 
     /// @notice Session counter
     uint256 private sessionCounter;
@@ -365,32 +362,20 @@ contract BeTrueCoreCore is IBeTrueCore {
         uint256 roster_root
     );
 
-    /// @notice A choice was recorded in a session. No participant named.
-    /// @dev Indexed by session, so the events of one session are collected by
-    ///      a single query, and their number is the count of responses in that
-    ///      session. Each is emitted in the sender's own transaction, so the
-    ///      same query also yields the set of addresses that responded.
-    ///      Neither the count nor the set is a field of this event; both
-    ///      follow from it being emitted once per response.
-    event ChoiceRecorded(uint256 indexed session_id);
-
     /// @notice Session participation was applied to ratings.
     /// @dev participants_counted is the size of the roster credited for the
     ///      session. A record exists for every fixed participant, silence
-    ///      included, so this number is the roster, not the turnout. The count
-    ///      of ChoiceRecorded events for the same session is the turnout.
-    ///      Published side by side under one session id, the two numbers
-    ///      differ by the participants who stayed silent. That difference is
-    ///      not a leak: both counts are published by design in the
-    ///      transparency report of a session, and the number who stayed
-    ///      silent is therefore knowable by design too. Silence is a recorded
+    ///      included, so this number is the roster, not the turnout. How many
+    ///      chose neither side of a dilemma is in the result, counted by this
+    ///      contract as the roster less the two sides, for each dilemma
+    ///      apart. That number is published by design. Silence is a recorded
     ///      state, not missing data, and a sovereign signal rather than an
     ///      absence to be hidden. What stays closed is which participant was
     ///      silent — the count says how many, never who.
     ///      The call that emits this also lists, in its arguments, the
-    ///      commitments credited; the query above yields the addresses that
-    ///      responded. For one session those are two sets of the same people,
-    ///      and over a run of sessions their intersections pair an address
+    ///      commitments credited; the calls to joinPoll in Poll.sol yield the
+    ///      addresses that entered. For one session the second set is of people
+    ///      in the first, and over a run of sessions their intersections pair an address
     ///      with a commitment, though the two are never published together.
     ///      Stage A removed the derivation of a commitment from an address;
     ///      this is the same correspondence re-formed from published sets.
@@ -793,11 +778,6 @@ contract BeTrueCoreCore is IBeTrueCore {
         _;
     }
 
-    modifier sessionActive(uint256 session_id) {
-        require(isSessionActive(session_id), "Session not active");
-        _;
-    }
-
     modifier sessionExists(uint256 session_id) {
         require(sessions[session_id].start_time > 0, "Session does not exist");
         _;
@@ -977,65 +957,12 @@ contract BeTrueCoreCore is IBeTrueCore {
         emit RegistryGrew(participantCount);
     }
 
-    /// @notice Submit a choice within an active session
-    /// @dev Read the name of this function against what the code does: on
-    ///      THIS path a choice cannot be updated. The first call marks the
-    ///      nullifier used, a second call carrying it is refused by the guard
-    ///      below, and no other nullifier exists for the same session — it is
-    ///      derived from the participant's secret and the session id, so it is
-    ///      fixed. Key rotation lives in Poll.publishMessage, which keys its
-    ///      per-participant message budget by the sending address and admits
-    ///      many messages; this contract has no such path.
-    ///      Consequence under lens B6: a participant coerced into sending here
-    ///      cannot overwrite the choice afterwards, and the unprovability that
-    ///      re-choice buys does not apply. The two nullifier registries are to
-    ///      be unified after stage B (see the note below); whatever unifies
-    ///      them has to decide which of the two behaviours this path keeps.
-    ///      Receipt-freeness: encrypted_choice is not written to storage.
-    ///      It is still a public argument: visible on the network before
-    ///      the block and kept in the chain's history. What is protected
-    ///      is the content of the choice, by encryption — not the fact or
-    ///      the moment of sending it. Nor is it protected from a coercer who
-    ///      holds the key material: that case is stated in full at
-    ///      RECEIPT-FREENESS GUARANTEE — AND ITS LIMIT in Poll.sol.
-    ///      Open, not fixed here: the nullifier is marked used without any
-    ///      check — no proof, no registration, no link to the sender. An
-    ///      observer who sees a nullifier before it is mined can spend it
-    ///      first and lock its owner out of the session. Cheaper here than at
-    ///      joinPoll in Poll.sol: there a copied proof still has to verify,
-    ///      here nothing is verified at all, so any address can burn any
-    ///      nullifier it has seen. Same class as the second finding of A-13;
-    ///      it is the two nullifier registries that have to be unified, which
-    ///      is a decision after stage B.
-    ///      Direction chosen 14.10.2026: the ZK proof of prior join, stated
-    ///      once at the coordinator field in Poll.sol. Whatever unifies the
-    ///      two registries has to carry that proof here as well — otherwise
-    ///      one door is shut and this one stays open.
-    function submitChoice(
-        uint256 session_id,
-        bytes calldata encrypted_choice,
-        bytes32 zk_nullifier
-    ) external override sessionActive(session_id) {
-        require(!usedNullifiers[zk_nullifier], "Nullifier already used");
-
-        // Mark nullifier as used — prevents double-voting
-        usedNullifiers[zk_nullifier] = true;
-
-        // encrypted_choice is forwarded to anti-collusion coordinator off-chain.
-        // It is one ballot for the whole session: the nullifier is spent once,
-        // so an answer to one dilemma cannot follow in a call of its own.
-        // Only one choice per nullifier reaches the coordinator from this
-        // path: the guard above admits a single call. The invalidation of
-        // intermediate choices by key rotation happens in Poll.publishMessage
-        // and does not describe this function.
-
-        // No identity field is emitted. This keeps the log from being an
-        // index of who took part — it does not make participation unseen.
-        // The call arrives from the participant's own address, the
-        // nullifier is in its arguments, and the set of commitments for
-        // the session is published later by applySessionParticipation.
-        emit ChoiceRecorded(session_id);
-    }
+    // THERE IS NO FUNCTION FOR A CHOICE HERE. submitChoice was removed on
+    // 26 December 2026, together with the second list of spent labels it kept.
+    // It checked nothing, so any address could spend any label it had seen or
+    // made up, and a person who had voted in Poll.sol could send a second
+    // ballot through here. A ballot goes through Poll.publishMessage alone. One
+    // door, and one list of labels, in NINNullifierRegistry.sol.
 
     // ─────────────────────────────────────────────────────────────
     // SESSION FUNCTIONS

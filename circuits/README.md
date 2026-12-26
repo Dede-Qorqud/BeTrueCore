@@ -25,6 +25,7 @@ circuits/
 ├── NINCommitment.circom        — Registration: NIN code → ZK commitment
 ├── NINIdentityProof.circom     — Voting:       Merkle membership + nullifier
 ├── NINExitProof.circom         — Exit:         the leaf, and who the proof was made for
+├── NINBallotProof.circom       — Ballot:       whose it is, and which ballot
 ├── COMPILE.md                  — Step-by-step compilation and deployment guide
 └── lib/
     └── BinaryMerkleTree.circom — Poseidon Merkle tree (helper library)
@@ -37,6 +38,7 @@ contracts/
 │ Takes the four public signals from the call
 │ and hands them to the verifier below
 ├── ExitProofVerifier.sol — Groth16 verifier generated from NINExitProof
+├── BallotProofVerifier.sol — Groth16 verifier generated from NINBallotProof
 ├── RegistrationVerifier.sol — Groth16 verifier generated from NINCommitment
 ├── Verifier.sol — Groth16 verifier generated from NINIdentityProof
 └── NINNullifierRegistry.sol — On-chain: nullifier registry. Holds no root:
@@ -64,7 +66,8 @@ Where each piece stands:
 | `NINCommitment.circom` | Produces `identity_commitment` that `BeTrueCoreCore` stores |
 | `NINIdentityProof.circom` | Runs once per voting session: proves the commitment is a leaf under the root the session opened with, and derives a session-bound nullifier. The registry holds no root of its own since 28 November 2026 — it asks the session — so registration is not frozen while a session runs. An entry or an exit asked for during a session waits in the queue and takes effect from the next one, and the application says so at the moment of asking |
 | `NINExitProof.circom` | Run once, by a person leaving: proves knowledge of what their leaf was made from, for one address, one core and one chain. `requestExit` in the core asks for it through `contracts/ExitRight.sol`. Written 24 December 2026 and not reviewed |
-| `NINNullifierRegistry.sol` | Replaces the bare `usedNullifiers` mapping with ZK-verified nullifier storage |
+| `NINBallotProof.circom` | Runs for every ballot: proves that its maker knows the secret behind the label that entered, and seals the leaf the ballot belongs to. `publishMessage` in `src/Poll.sol` checks it. Written 26 December 2026 and not reviewed |
+| `NINNullifierRegistry.sol` | The only list of spent labels. The core kept a second one, with no proof behind it, until 26 December 2026 |
 
 ---
 
@@ -93,6 +96,15 @@ is not to be called proven:
 - The proof has no date and cannot be called back. Made for the address of somebody who carries the request, it stays good in that person's hands until it is used.
 - The leaf is named openly. Taking part does not tie a choice to a leaf; leaving does name the leaf that leaves.
 
+**NINBallotProof.circom** — with every ballot. Written 26 December 2026, read by
+nobody but its author, and until somebody else has read it a seat in a session
+is not to be called proven safe:
+
+- Prover knows the secret behind the label this ballot is sent under → `WHOSE BALLOT`. A stranger who copies the proof of entry and sends it first enters the person who made it, and cannot send a ballot. Not who that person is, and not that they were not leaned on.
+- The proof was made for this ballot → `BOUND TO ONE BALLOT`. The number it is made for covers the chain, the poll, the session, the number of the ballot and its whole content. A copy delivers the same ballot once and nothing more.
+- The leaf goes out under a seal → `LEAF SEALED`. The state transition circuit, not written yet, opens it. The value that hides it is drawn on the device, and no circuit can check that it was drawn well.
+- The ballots of one label are seen to belong together within a session. Which of them counts is not said, here or anywhere on chain.
+
 ---
 
 ## Architecture position
@@ -114,7 +126,7 @@ is not to be called proven:
   (nullifier, merkle_root, session_id) ──→          ↓
                                              BeTrueCoreCore.sol
                                                       ↓
-                                             Poll.sol → choice submitted
+  NINBallotProof, per BALLOT ────────→       Poll.sol → ballot accepted
                                                       ↓ (time lock)
                                              VWUEngine.sol → weight updated
 ```
@@ -129,8 +141,9 @@ is not to be called proven:
 | Circom 2.0 code | ✅ Written (v0.1) |
 | Compilation (`circom --r1cs --wasm`) | ✅ 24.11.2026, circom 2.2.3. Figures in `COMPILE.md` |
 | Trusted setup (ptau + phase 2) | ✅ Run. Phase 2 has one contributor, which `COMPILE.md` step 3 allows only for a test deployment. It is run again, with its entry open to anyone, before a first session with real participants |
-| `Verifier.sol` generation (snarkjs) | ✅ Three verifiers generated. The voting one was reissued 8.12.2026 with the ceremony, the exit one is of 24.12.2026 |
+| `Verifier.sol` generation (snarkjs) | ✅ Four verifiers generated. The voting one was reissued 8.12.2026 with the ceremony, the exit one is of 24.12.2026 and the ballot one of 26.12.2026 |
 | Exit circuit (`NINExitProof.circom`) | Written and under tests, 24.12.2026. Not reviewed and not on a network |
+| Ballot circuit (`NINBallotProof.circom`) | Written and under tests, 26.12.2026. Not reviewed and not on a network |
 | Testnet deployment | ✅ OP Sepolia 8.12.2026, chain id 11155420. Addresses in `../DEPLOYMENTS.md` |
 | Integration test with `BeTrueCoreCore.sol` | ✅ On chain: a valid membership proof accepted against the session's root, an altered one refused. `../DEPLOYMENTS.md` |
 

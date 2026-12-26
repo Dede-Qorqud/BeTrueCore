@@ -13,6 +13,7 @@ import "../contracts/RegistrationVerifier.sol";
 import "./RegistrationFixtures.sol";
 import "./CompositionTreeStub.sol";
 import "./DilemmaTexts.sol";
+import "./BallotVerifierStub.sol";
 
 /// @notice Stands in for NINNullifierRegistry: every proof is accepted once
 /// @dev The registry and its verifier have a suite of their own,
@@ -87,7 +88,12 @@ contract ThreeDilemmasTest is Test, RegistrationFixtures, DilemmaTexts {
         vm.prank(coordinator);
         core.setCompositionTree(address(tree));
 
-        poll = new Poll(address(new RegistryStub()), coordinator, address(core));
+        poll = new Poll(
+            address(new RegistryStub()),
+            coordinator,
+            address(core),
+            address(new BallotVerifierStub())
+        );
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -278,25 +284,29 @@ contract ThreeDilemmasTest is Test, RegistrationFixtures, DilemmaTexts {
     }
 
     /// One entry gives the right to answer all three dilemmas, and the budget
-    /// is one for the session: the twenty-first ballot is refused.
+    /// is one for the session: the twenty-first ballot is refused, from
+    /// whatever address it comes. The budget belongs to the label.
     function test_one_entry_and_one_budget_serve_all_three_dilemmas() public {
         uint256 poll_id = _openPoll(MAX_SESSION_ACTIONS);
         _join(poll_id, first, "one");
 
         for (uint256 i = 0; i < MAX_SESSION_ACTIONS; i++) {
             vm.prank(first);
-            poll.publishMessage(poll_id, _ballot());
+            poll.publishMessage(poll_id, _ballot(), _under("one"));
         }
         assertEq(poll.getMessageCount(poll_id), 20);
 
         vm.prank(first);
         vm.expectRevert(abi.encodeWithSelector(Poll.MessageLimitReached.selector, poll_id));
-        poll.publishMessage(poll_id, _ballot());
+        poll.publishMessage(poll_id, _ballot(), _under("one"));
+        vm.prank(second);
+        vm.expectRevert(abi.encodeWithSelector(Poll.MessageLimitReached.selector, poll_id));
+        poll.publishMessage(poll_id, _ballot(), _under("one"));
 
         // The budget is the participant's own: another still has all of theirs.
         _join(poll_id, second, "two");
         vm.prank(second);
-        poll.publishMessage(poll_id, _ballot());
+        poll.publishMessage(poll_id, _ballot(), _under("two"));
     }
 
     /// The record of a ballot names the poll and no dilemma. Which question a
@@ -307,7 +317,7 @@ contract ThreeDilemmasTest is Test, RegistrationFixtures, DilemmaTexts {
 
         vm.recordLogs();
         vm.prank(first);
-        poll.publishMessage(poll_id, _ballot());
+        poll.publishMessage(poll_id, _ballot(), _under("one"));
 
         Vm.Log[] memory logs = vm.getRecordedLogs();
         assertEq(logs.length, 1, "one record per ballot");
@@ -315,8 +325,8 @@ contract ThreeDilemmasTest is Test, RegistrationFixtures, DilemmaTexts {
         assertEq(uint256(logs[0].topics[1]), poll_id);
         assertEq(
             logs[0].data,
-            abi.encode(uint256(0), _ballot().encrypted_data, _ballot().ephemeral_pk, block.timestamp),
-            "the order, the ciphertext, the key and the time, and nothing else"
+            abi.encode(uint256(0), _ballot().encrypted_data, _ballot().ephemeral_pk, SEAL, block.timestamp),
+            "the order, the ciphertext, the key, the seal and the time, and nothing else"
         );
     }
 
@@ -438,6 +448,17 @@ contract ThreeDilemmasTest is Test, RegistrationFixtures, DilemmaTexts {
         uint256[2][2] memory zz;
         vm.prank(who);
         poll.joinPoll(poll_id, keccak256(bytes(label)), z, zz, z);
+    }
+
+    uint256 internal constant SEAL = 0x5EA1;
+
+    /// @dev What comes with a ballot. The proof is empty: the stand-in behind
+    ///      this poll accepts any, and the real one is asked elsewhere.
+    function _under(string memory label)
+        internal pure returns (IBeTrueCoreAntiCollusion.ProvenBallot memory p)
+    {
+        p.nullifier = keccak256(bytes(label));
+        p.seat_seal = SEAL;
     }
 
     function _ballot() internal pure returns (IBeTrueCoreAntiCollusion.Message memory m) {

@@ -807,45 +807,4 @@ contract BeTrueCoreTest is Test, RegistrationFixtures, DilemmaTexts {
         vm.expectRevert("Already credited");
         core.applySessionParticipation(session_id, one, one_delta);
     }
-
-    // ─────────────────────────────────────────────────────────────
-    // RECEIPT-FREENESS TESTS
-    // ─────────────────────────────────────────────────────────────
-
-    function test_NullifierPreventsDoubleVote() public {
-        vm.prank(coordinator);
-        uint256 session_id = core.openSession(_three("Test dilemma"), 3600);
-
-        bytes32 nullifier      = keccak256("unique_nullifier_1");
-        bytes memory enc_choice = hex"deadbeef";
-
-        vm.startPrank(participant);
-        core.submitChoice(session_id, enc_choice, nullifier);
-
-        // Second submission with same nullifier should fail
-        vm.expectRevert("Nullifier already used");
-        core.submitChoice(session_id, enc_choice, nullifier);
-        vm.stopPrank();
-    }
-
-    function test_DifferentNullifiersAllowed() public {
-        // Distinct nullifiers are accepted because the contract cannot tell
-        // whose they are. That is the property under test. It is not a choice
-        // update: on this path a choice is never changed. One key yields one
-        // nullifier for one session, the first call spends it, and a second
-        // call carrying it is refused — see test_NullifierPreventsDoubleVote.
-        // Changing a standing choice lives in Poll.publishMessage, not here.
-        vm.prank(coordinator);
-        uint256 session_id = core.openSession(_three("Test dilemma"), 3600);
-
-        vm.startPrank(participant);
-        core.submitChoice(session_id, hex"01", keccak256("nullifier_key_1"));
-        core.submitChoice(session_id, hex"02", keccak256("nullifier_key_2"));
-        core.submitChoice(session_id, hex"01", keccak256("nullifier_key_3"));
-        vm.stopPrank();
-
-        // Nothing above identifies a participant, so nothing above may be read
-        // as one participant choosing three times. The test passes when no
-        // call reverts.
-    }
 }

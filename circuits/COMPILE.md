@@ -13,6 +13,7 @@ BeTrueCore/
 │   ├── NINCommitment.circom        — Registration: NIN → commitment
 │   ├── NINIdentityProof.circom     — Voting: Merkle membership + nullifier
 │   ├── NINExitProof.circom         — Exit: the leaf, and who the proof was made for
+│   ├── NINBallotProof.circom       — Ballot: whose it is, and which ballot
 │   └── lib/
 │       └── BinaryMerkleTree.circom — Poseidon Merkle tree (helper library)
 └── contracts/
@@ -20,6 +21,7 @@ BeTrueCore/
     ├── Verifier.sol                — Generated from NINIdentityProof, Step 4
     ├── RegistrationVerifier.sol    — Generated from NINCommitment, Step 4b
     ├── ExitProofVerifier.sol       — Generated from NINExitProof, Step 4c
+    ├── BallotProofVerifier.sol     — Generated from NINBallotProof, Step 4d
     └── ExitRight.sol               — Stands between the core and ExitProofVerifier
 ```
 
@@ -257,6 +259,59 @@ finding is new and has to be read.
 
 ---
 
+## Step 2d — Compile NINBallotProof Circuit
+
+The circuit that says whose ballot it is. The statement it was written to is in
+`docs/MACI_ENGINEER_PACKAGE.md`, Ballot Circuit. **It is written and not
+reviewed:** nobody but its author has read it.
+
+```bash
+circom circuits/NINBallotProof.circom \
+  --r1cs \
+  --wasm \
+  --sym \
+  --inspect \
+  -l node_modules \
+  -o build/ballot/
+
+# First compilation: 26 December 2026, circom 2.2.3, with --inspect.
+# Measured: 2,157 constraints (994 non-linear + 1,163 linear), 2,164 wires,
+#   3,245 labels, curve BN254, and the figures the source fixes:
+#   2 public outputs (nullifier, seat_seal),
+#   2 public inputs (external_nullifier, ballot_hash),
+#   4 private inputs (nin_preimage, registration_salt, identity_secret,
+#   seal_blinding).
+# --inspect raised no CA01 warning: "Everything went okay".
+# No depth enters this circuit. Membership was shown at entry.
+snarkjs r1cs info build/ballot/NINBallotProof.r1cs
+```
+
+**Check the order of the four before anything is wired.** `src/Poll.sol` hands
+them over in this order and no other:
+
+```bash
+head -4 build/ballot/NINBallotProof.sym
+# 1,1,140,main.nullifier
+# 2,2,140,main.seat_seal
+# 3,3,140,main.external_nullifier
+# 4,4,140,main.ballot_hash
+```
+
+**What else was compared.** The label has to equal the one NINIdentityProof
+makes and the leaf under the seal the one NINCommitment makes, and nothing but a
+comparison keeps them equal. On 26 December 2026 it was run over 227 triples,
+the edges of the field among them. The leaf agreed with the registration
+circuit, and the label and the seal with circomlibjs, on every one. The label
+is compared with the entry circuit itself in `test/BallotProof.t.sol`, which
+enters with one circuit and votes with the other.
+
+**What circomspect says about it, and why it stays.** circomspect 0.9.0 reports
+no error, one warning CS0017 and one note CS0004, both on the square of
+`ballot_hash`. They are the ones explained in Step 2c, and the reason is the
+same. Any other finding is new and has to be read.
+
+---
+
 ## Step 3 — Trusted Setup (Powers of Tau)
 
 Groth16 requires a trusted setup. For testnet/pilot we use
@@ -430,10 +485,10 @@ unrecorded in the very file that holds the key. Do not rename the
 committed `contracts/Verifier.sol`: no name here carries cryptographic weight,
 and that file is already tested and referenced by name.
 
-**One ptau for all three circuits.** By the rule of Step 3 — the smallest degree
+**One ptau for all four circuits.** By the rule of Step 3 — the smallest degree
 whose 2^k covers the count — 1,034 constraints here and 1,037 in the exit
-circuit need degree 11 where the voting circuit needs 14, so
-`pot15_final.ptau` covers all three with room to spare.
+circuit need degree 11, the 2,157 of the ballot circuit need 12 and the voting
+circuit needs 14, so `pot15_final.ptau` covers all four with room to spare.
 
 **The ceremony note of Step 3 applies here unchanged,** and for this circuit it
 reads: a single Phase 2 contributor can forge a proof for a commitment whose
@@ -526,6 +581,85 @@ const { groth16 } = require("snarkjs");
   );
   // Take the numbers from here and not from the proof itself: this call puts
   // the coordinates of the second point in the order Solidity reads them.
+  console.log(await groth16.exportSolidityCallData(proof, publicSignals));
+  process.exit(0);
+})();
+```
+
+---
+
+## Step 4d — Generate BallotProofVerifier.sol
+
+The same commands once more, over the ballot circuit. Run them after Step 2d.
+
+```bash
+snarkjs groth16 setup \
+  build/ballot/NINBallotProof.r1cs \
+  pot15_final.ptau \
+  keys/NINBallotProof_0000.zkey
+
+# Required. Without a contribution the setup is cryptographically unsafe.
+snarkjs zkey contribute \
+  keys/NINBallotProof_0000.zkey \
+  keys/NINBallotProof_0001.zkey \
+  --name="BeTrueCore ballot contribution" -v
+
+snarkjs zkey verify \
+  build/ballot/NINBallotProof.r1cs \
+  pot15_final.ptau \
+  keys/NINBallotProof_0001.zkey         # expect: ZKey Ok!
+
+snarkjs zkey export verificationkey \
+  keys/NINBallotProof_0001.zkey \
+  keys/ballot_vkey.json
+
+snarkjs zkey export solidityverifier \
+  keys/NINBallotProof_0001.zkey \
+  contracts/BallotProofVerifier.sol
+```
+
+**Then rename the contract, and rename nothing else,** for the reason given in
+Step 4b: change the single declaration line to `contract BallotProofVerifier {`
+and put the hand-written header back above it.
+
+**Keep `keys/NINBallotProof_0001.zkey`.** It is the proving key and not a
+secret, and every participant's device needs it. `keys/` is ignored by git, so
+the repository does not keep it.
+
+**The ceremony note of Step 3 applies here as well,** and for this circuit it
+reads: whoever holds the one Phase 2 contribution can send a ballot under any
+label that has entered, without knowing the secret behind it. That is
+acceptable for a test and not for a community. Before the first real participant
+Phase 2 is run again, open to anyone and with its transcript published, and the
+verifier deployed is the one from that run.
+
+**Where the address goes.** Into the constructor of `src/Poll.sol`, fourth, and
+there is no setter for it. ExitProofVerifier also takes four signals, so the
+compiler does not tell the two apart. The wrong one refuses every ballot.
+
+**The proofs in the tests.** `test/BallotProof.t.sol` carries two real proofs.
+They were made for the poll at the address named there. The number each is made
+for is what `Poll.ballotHash` returns, so ask it first:
+
+```javascript
+const { groth16 } = require("snarkjs");
+
+(async () => {
+  const { proof, publicSignals } = await groth16.fullProve(
+    {
+      // identity 1 of test/RegistrationFixtures.sol: test data, no secret
+      nin_preimage: "123456789",
+      registration_salt: "987654321",
+      identity_secret: "555555555",
+      // Drawn at random, full width and anew for every ballot, in anything
+      // but a test. A value that can be guessed gives the leaf away.
+      seal_blinding: "111111111111111111111",
+      external_nullifier: "1",
+      ballot_hash: "38776396845324093955649221038104934285493614997458929967184877599572434461",
+    },
+    "build/ballot/NINBallotProof_js/NINBallotProof.wasm",
+    "keys/NINBallotProof_0001.zkey"
+  );
   console.log(await groth16.exportSolidityCallData(proof, publicSignals));
   process.exit(0);
 })();
@@ -642,11 +776,16 @@ forge create contracts/NINNullifierRegistry.sol:NINNullifierRegistry \
   --constructor-args "$VERIFIER_ADDRESS" "$CORE_ADDRESS"
 
 # 3. Deploy Poll.sol, then wire the registry to it.
-# Poll takes the registry, the coordinator and the core, in that order. It
-# reads the core to give a poll the number and the dilemmas of its session.
+# Poll takes the registry, the coordinator, the core and the ballot verifier of
+# Step 4d, in that order. It reads the core to give a poll the number and the
+# dilemmas of its session. The verifier is deployed first: an address with no
+# code behind it is refused.
+forge create contracts/BallotProofVerifier.sol:BallotProofVerifier \
+  --rpc-url "$SEPOLIA_RPC_URL" --private-key "$DEPLOYER_KEY" --broadcast
 forge create src/Poll.sol:Poll \
   --rpc-url "$SEPOLIA_RPC_URL" --private-key "$DEPLOYER_KEY" --broadcast \
-  --constructor-args "$REGISTRY_ADDRESS" "$COORDINATOR_ADDRESS" "$CORE_ADDRESS"
+  --constructor-args "$REGISTRY_ADDRESS" "$COORDINATOR_ADDRESS" "$CORE_ADDRESS" \
+    "$BALLOT_VERIFIER_ADDRESS"
 # Until this is done, verifyAndRegister reverts with OnlyPoll and nobody can
 # enter a session. Deployment is not finished without it.
 cast send "$REGISTRY_ADDRESS" "setPoll(address)" "$POLL_ADDRESS" \
@@ -707,14 +846,17 @@ cast send "$CORE_ADDRESS" "commitRegistrationsToTree(uint256)" 0 \
 | `registration_salt` | private — citizen only | wallet / local storage |
 | `identity_secret` | private — citizen only | wallet / local storage |
 | `identity_commitment` | public | a leaf of the composition tree, built on-chain by `contracts/CompositionTree.sol` from the core's queue. Public because it arrives as an argument of `register`, so it is seen in the mempool and kept in the chain's history; the same value for one person in every community, which is what the per-community tag of preprint [14] §5.5 exists to replace |
-| `nullifier` | public | `nullifiers[sessionId]` in registry |
+| `nullifier` | public | `nullifiers[sessionId]` in registry, and an argument of every ballot |
+| `seal_blinding` | private, inside the encrypted ballot | nowhere: drawn anew for each ballot |
+| `seat_seal` | public | an argument of the ballot and a field of `MessagePublished`: the leaf, hidden |
+| `ballot_hash` | public | stored nowhere: `Poll.ballotHash` computes it from the call |
 | `merkle_root` | public | stored nowhere: the registry asks the session for the root it opened with — `BeTrueCoreCore.sessionRoot` |
 
 **What the three private signals amount to (audit lens B6).** The first three
 rows are not merely confidential: together they are the participant's entry
 ticket. Anyone holding `nin_preimage`, `registration_salt` and
 `identity_secret` builds a valid proof and enters the session in that
-participant's place, or builds an exit proof and takes that participant out of
+participant's place and sends ballots there, or builds an exit proof and takes that participant out of
 the community. The nullifier is `Poseidon(identity_secret, session_id)`
 and is therefore the same value whoever computes it, so the registry records
 one entry and cannot tell which of the two produced it. A coercer who obtains
@@ -761,7 +903,13 @@ provided each participant chooses once and with their own key. See
                                                    ↓
                                            emit IdentityVerified
                                                    ↓
-                                           Poll.sol → vote counted
+[DEVICE, per BALLOT]                               ↓
+  NINBallotProof circuit computes:                 ↓
+    - the same nullifier                           ↓
+    - a seal over the leaf                         ↓
+    ↓ Groth16 proof                                ↓
+  (nullifier, seat_seal, session_id,               ↓
+   ballot_hash) ─────────────────────────→ Poll.sol → ballot accepted
 ```
 
 ---

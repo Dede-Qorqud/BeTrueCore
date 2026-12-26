@@ -209,9 +209,9 @@ contract NINNullifierRegistry {
     /// @notice The only contract allowed to call verifyAndRegister
     /// @dev Set by the deployer after Poll.sol is deployed — and changeable
     ///      afterwards, which is why setPoll emits an event. Without it the
-    ///      core function is open to everyone, and a proof seen on the network
-    ///      before it reaches a block can be replayed by a stranger: the
-    ///      nullifier is spent and its rightful owner is turned away.
+    ///      core function is open to everyone, and a stranger could spend a
+    ///      copied entry past Poll.sol, so that the label is in and the poll
+    ///      never counted the join.
     address public poll;
 
     // ══════════════════════════════════════════════════════════════════════
@@ -221,9 +221,9 @@ contract NINNullifierRegistry {
     /// @notice Emitted when a valid ZK identity proof is accepted
     /// @dev It contains NO information about who the participant is.
     ///      It is not the only on-chain record of participation, though:
-    ///      Poll.sol emits ParticipantJoined for the same entry, and
-    ///      BeTrueCoreCore.sol keeps a second nullifier mapping of its own —
-    ///      see the note at verifyAndRegister. All three answer one question
+    ///      Poll.sol emits ParticipantJoined for the same entry, and names the
+    ///      label again in the call that carries each ballot. All of them
+    ///      answer one question
     ///      for anyone holding the nullifier: did its owner enter this
     ///      session. That is the question a coercer demanding abstention
     ///      asks, so the number of places answering it belongs in the open.
@@ -424,11 +424,9 @@ contract NINNullifierRegistry {
     ///      with it — so the nullifier arrives already paired with a wallet,
     ///      whatever this contract does or does not store. Guard 0 below
     ///      keeps a stranger from calling here directly; it does not make the
-    ///      arguments unseen, and it does not reach the second nullifier
-    ///      registry — the usedNullifiers mapping in BeTrueCoreCore.sol marks
-    ///      a nullifier spent for anyone who asks, with no proof and no caller
-    ///      check at all. Until the two registries are one, the restriction
-    ///      added here is closed at one door and open at the other.
+    ///      arguments unseen. Since 26 December 2026 this is the only list of
+    ///      spent labels: the core used to keep a second one that marked a label
+    ///      spent for anyone who asked, and Poll.sol a third.
     ///
     /// @param sessionId    Active session ID (= external_nullifier in circuit)
     /// @param nullifier    Nullifier from the ZK proof output
@@ -447,8 +445,9 @@ contract NINNullifierRegistry {
         // ── Guard 0: Only Poll.sol may call this ──────────────────────────
         // A proof is a bearer token: it carries no sender signal, so anyone
         // who copies it from the network before it is mined can submit it
-        // first. Restricting the caller does not fix that on its own — see
-        // joinPoll in Poll.sol — but it removes the cheapest path to it.
+        // first. That no longer costs its maker the seat: a ballot is proved
+        // by the same secret, see publishMessage in Poll.sol. What this line
+        // holds is that every entry passes through the poll and is counted.
         if (msg.sender != poll) revert OnlyPoll();
 
         // ── Guard 1: Nullifier must be in the field, and fresh here ───────
@@ -530,9 +529,8 @@ contract NINNullifierRegistry {
     // ══════════════════════════════════════════════════════════════════════
 
     /// @notice Check if a nullifier has already been used in a session
-    /// @dev Declared in Poll.sol's minimal interface but never called there:
-    ///      joinPoll checks its own `joined` mapping instead. Kept for
-    ///      external readers. It is open to everyone, and it is read without
+    /// @dev publishMessage in Poll.sol asks this before it takes a ballot, and
+    ///      hasJoined there passes the answer on. It is open to everyone, and it is read without
     ///      sending anything: whoever holds a nullifier learns whether its
     ///      owner entered this session, at no cost and leaving no record
     ///      anywhere. The IdentityVerified event is indexed by nullifier and

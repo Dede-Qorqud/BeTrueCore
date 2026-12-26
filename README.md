@@ -131,7 +131,7 @@ If yours are among them — you will recognize it in the code.
 | Step | Issue | What | State |
 |---|---|---|---|
 | 1 | [#2](https://github.com/Dede-Qorqud/BeTrueCore/issues/2) | `Verifier.sol` — generate the Groth16 verifier and wire it to `NINNullifierRegistry` | done. All six acceptance criteria are met, the last of them by the deployment of 8.12.2026 ([`DEPLOYMENTS.md`](DEPLOYMENTS.md)). Do not start this one |
-| 2 | [#3](https://github.com/Dede-Qorqud/BeTrueCore/issues/3) | `MessageProcessor.sol` — process encrypted messages with key rotation | open, and half of it stands. The contract builds the session state tree from the snapshot's own leaves, recomputes the composition root and refuses to build unless it equals the session's snapshot, and it moves no state without a proof. 34 tests cover that half. What is left is the transition circuit and its verifier: Requirement 2 of the engineer package lives in the circuit, not in a contract, and the tests on key rotation wait on it |
+| 2 | [#3](https://github.com/Dede-Qorqud/BeTrueCore/issues/3) | `MessageProcessor.sol` — process encrypted messages with key rotation | open, and half of it stands. The contract builds the session state tree from the snapshot's own leaves, recomputes the composition root and refuses to build unless it equals the session's snapshot, and it moves no state without a proof. 34 tests cover that half. What is left is the transition circuit and its verifier: Requirement 2 of the engineer package lives in the circuit, not in a contract, and the tests on key rotation wait on it. Since 26 December 2026 every ballot arrives with a seal over the leaf it belongs to, and that circuit is what opens it |
 | 3 | [#1](https://github.com/Dede-Qorqud/BeTrueCore/issues/1) | `Tally.sol` — aggregate the two sides of each of the three dilemmas with a blinded commitment and a ZK proof; the core counts silence itself | open. Waits on #3 |
 
 → Open an Issue · ethresear.ch: [Dede-Qorqud](https://ethresear.ch/u/Dede-Qorqud)
@@ -159,7 +159,7 @@ TRL 3 closes when one session runs from registration to verdict on a testnet, an
 | **Closed 29.11.2026** — the verdict recomputation is on the session path: `finalizeSession` hands the reported cells to `HarmonyAgent.computeFinalVerdict` and stores the verdicts it returns, so a submitted conclusion that disagrees with the map changes nothing. It does not follow that the cells are the right ones: an agent can still steer a result by naming different cells, and that is testimony too | `established 29.11.2026` in the requirements table, `docs/AUTHORITY_CHAIN.md`; `CLAUDE.md` §7 |
 | `register` proves knowledge of a commitment, not a person. Since 25.11.2026 it verifies a Groth16 proof on chain, so an extra entry costs a proof rather than a call — but one human who generates two secrets holds two provable commitments, and nothing on chain tells those from two made by two people. Resistance to an extra person therefore still rests on the identifier checked at the e-government gateway, in the client — an organisational guarantee, and it is named as one wherever it is claimed | `CLAUDE.md` §7 |
 
-**One pair of hands.** What is left is Solidity and Circom work on an architecture that is already written down. The circuits compile, the contracts that exist pass 227 tests, the boundaries are specified, and the registration half of the protocol now runs on a public chain. What is missing is the person, and the issues above say what "done" means for each piece. The request that goes with this repository is no longer "a team is needed". It is "here is the half that runs on a network, and here is the state tree under tests; write the circuit behind it and the tally".
+**One pair of hands.** What is left is Solidity and Circom work on an architecture that is already written down. The circuits compile, the contracts that exist pass 241 tests, the boundaries are specified, and the registration half of the protocol now runs on a public chain. What is missing is the person, and the issues above say what "done" means for each piece. The request that goes with this repository is no longer "a team is needed". It is "here is the half that runs on a network, and here is the state tree under tests; write the circuit behind it and the tally".
 
 **How these are not closed.** By editing the text instead of the code — deleting a `not established` line, or writing that one commitment is one person because registration now verifies a proof. The gap survives and the warning does not (`CLAUDE.md` §7). The verdict stood here as the example until 29.11.2026, when it was closed in the code instead.
 
@@ -204,15 +204,17 @@ Smart contract suite for BeTrueCore implementation:
 | [MessageProcessor.sol](src/MessageProcessor.sol) | Session state tree, built from the composition snapshot — the transition circuit is not written |
 | [MAPPING_MODEL.md](docs/MAPPING_MODEL.md) | Evidential layer boundary — L0–L5 data flow |
 | [MACI_ENGINEER_PACKAGE.md](docs/MACI_ENGINEER_PACKAGE.md) | Anti-collusion protocol integration guide |
-| [test/](test) | Foundry test suite, ten test files — run: forge test |
+| [test/](test) | Foundry test suite, twelve test files — run: forge test |
 | [circuits/NINCommitment.circom](circuits/NINCommitment.circom) | ZK registration: NIN → commitment (draft v0.1) |
 | [circuits/NINIdentityProof.circom](circuits/NINIdentityProof.circom) | ZK voting: Merkle membership + nullifier (draft v0.1) |
 | [circuits/NINExitProof.circom](circuits/NINExitProof.circom) | ZK exit: knowledge of the leaf, bound to one address, core and chain (v0.1, not reviewed) |
+| [circuits/NINBallotProof.circom](circuits/NINBallotProof.circom) | ZK ballot: knowledge of the secret behind an entry, bound to one ballot (v0.1, not reviewed) |
 | [contracts/NINNullifierRegistry.sol](contracts/NINNullifierRegistry.sol) | On-chain: ZK proof verification + nullifier registry |
 | [contracts/CompositionTree.sol](contracts/CompositionTree.sol) | The community's composition — a Poseidon Merkle tree the chain builds from the core's own queue |
 | [contracts/Verifier.sol](contracts/Verifier.sol) | Groth16 verifier of the voting circuit, generated by snarkjs |
 | [contracts/RegistrationVerifier.sol](contracts/RegistrationVerifier.sol) | Groth16 verifier of the registration circuit, generated by snarkjs |
 | [contracts/ExitProofVerifier.sol](contracts/ExitProofVerifier.sol) | Groth16 verifier of the exit circuit, generated by snarkjs — for tests, until somebody other than its author has read the circuit |
+| [contracts/BallotProofVerifier.sol](contracts/BallotProofVerifier.sol) | Groth16 verifier of the ballot circuit, generated by snarkjs — for tests, until somebody other than its author has read the circuit |
 | [contracts/ExitRight.sol](contracts/ExitRight.sol) | What a proof of the right to leave is held against: the leaf, the caller, the core and the chain |
 | [docs/L5_MANAGED_AGENTS.md](docs/L5_MANAGED_AGENTS.md) | L5 AI agent layer — nine-agent architecture, Claude Managed Agents implementation spec |
 | [docs/AUTHORITY_CHAIN.md](docs/AUTHORITY_CHAIN.md) | BeTrueCore positioning in agentic AI authority chain (M-Trust / eIDAS / NIST) |
@@ -251,9 +253,9 @@ start here:
 → [MAPPING_MODEL.md](docs/MAPPING_MODEL.md) — L0–L5 data flow and evidential layer boundary
 
 **See what is already written**
-→ `circuits/` — ZK identity circuits (NINCommitment, NINIdentityProof, NINExitProof) v0.1
+→ `circuits/` — ZK identity circuits (NINCommitment, NINIdentityProof, NINExitProof, NINBallotProof) v0.1
 → `src/` — Smart contracts (anti-collusion interface, Poll, MessageProcessor, Core, VWUEngine, EthicalMatrix, HarmonyAgent) · VWUEngine v0.8, the rest draft
-→ `contracts/` — What the core checks proofs and composition with (CompositionTree, NINNullifierRegistry, ExitRight, three Groth16 verifiers)
+→ `contracts/` — What the core checks proofs and composition with (CompositionTree, NINNullifierRegistry, ExitRight, four Groth16 verifiers)
 
 **Understand the AI observation layer**
 → [L5_MANAGED_AGENTS.md](docs/L5_MANAGED_AGENTS.md) — Nine-agent architecture, read-only enforcement, production implementation
@@ -321,8 +323,8 @@ VWU formula: protected by Zenodo DOI timestamp + SHA-256 (OpenTimestamps).
 
 | What | License |
 |---|---|
-| Contracts and tests, `src/`, `contracts/`, `test/` | MIT, see [LICENSE](LICENSE), except the four generated files below |
-| `contracts/Verifier.sol`, `contracts/RegistrationVerifier.sol`, `contracts/ExitProofVerifier.sol` | GPL-3.0, generated by snarkjs |
+| Contracts and tests, `src/`, `contracts/`, `test/` | MIT, see [LICENSE](LICENSE), except the five generated files below |
+| `contracts/Verifier.sol`, `contracts/RegistrationVerifier.sol`, `contracts/ExitProofVerifier.sol`, `contracts/BallotProofVerifier.sol` | GPL-3.0, generated by snarkjs |
 | `test/PoseidonT3Bytecode.sol` | GPL-3.0, generated by circomlibjs |
 | Circuits, `circuits/` | GPL-3.0, see [circuits/LICENSE](circuits/LICENSE) |
 | [Ethical Priority Map](BeTrueCore_EthicalPriorityMap_736.xlsx), the full table of 736 cells | CC BY-NC 4.0. The [preprint](https://doi.org/10.5281/zenodo.21225420) that describes it is CC BY 4.0 |
