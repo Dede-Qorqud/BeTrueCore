@@ -16,6 +16,47 @@ Two headings in this file carry a task number, F9 and F7. Those are internal
 labels for the pass of work a value came out of, and they tell a reader of this
 repository nothing. Later headings carry the date and the subject alone.
 
+## 26 December 2026, the text of a dilemma and the record of a cell
+
+### event DilemmaPublished(uint256 session_id, uint8 dilemma, string text)
+
+In `src/BeTrueCoreCore.sol`. The text of each dilemma, byte for byte as it was
+hashed: the question, both options and a random line. Emitted with the result.
+The same texts are arguments of `finalizeSession` and are seen on the network at
+the same moment as the result.
+
+The first words this package publishes; everything before it was a number, a
+hash or a ciphertext. It names no author and joins no participant to a text.
+What it adds beside the result is the question the figures answer, which is what
+the Panorama shows and what lets a stranger read the agent's cells again. Two
+things to hold in view. A text may say something about a person, and a log
+cannot be taken back. And read over a run of sessions, the texts say in plain
+words what a community keeps returning to, where the cells of the map said it
+in coordinates.
+
+### bytes32[3] dilemma_hashes, how they are taken
+
+A value already published whose meaning is now fixed: SHA-256 over the four lines
+of the text, `dilemmaFingerprint` in `src/IBeTrueCore.sol`. While a session runs
+it discloses nothing about the text, because the random line cannot be guessed.
+
+### uint8 side, uint256 matrix_version and bytes32 score_source, in CellTriggered
+
+In `src/EthicalMatrix.sol`. The option a cell was read on, the version of the map
+its priority came from, and the words `agent testimony`, which are also the
+public constant `SCORE_SOURCE`.
+
+Adds nothing about people. A reader could already work out the side, since the
+cells of Option A are written before those of Option B, and the version, from the
+loadings of the map. The source could not be read from the archive at all.
+
+### ISessionSource public immutable core
+
+In `src/Poll.sol`. The address of the core a poll belongs to. Adds nothing about
+people. Since the poll now takes the session's number, the entries and messages
+of a poll and the result of its session stand under one number, which anyone
+could match before by the time window and the three hashes.
+
 ## 25 December 2026, three dilemmas in one session
 
 ### DilemmaResult[3] in SessionResult, SessionFinalized and getSessionResult

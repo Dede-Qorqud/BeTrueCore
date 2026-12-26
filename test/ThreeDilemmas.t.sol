@@ -12,6 +12,7 @@ import "../src/Poll.sol";
 import "../contracts/RegistrationVerifier.sol";
 import "./RegistrationFixtures.sol";
 import "./CompositionTreeStub.sol";
+import "./DilemmaTexts.sol";
 
 /// @notice Stands in for NINNullifierRegistry: every proof is accepted once
 /// @dev The registry and its verifier have a suite of their own,
@@ -40,7 +41,7 @@ contract RegistryStub {
 ///      three answers and always encrypts to one length: the contract sees a
 ///      ciphertext and nothing else. That is an obligation of the application,
 ///      stated at Message in IBeTrueCoreAntiCollusion.sol.
-contract ThreeDilemmasTest is Test, RegistrationFixtures {
+contract ThreeDilemmasTest is Test, RegistrationFixtures, DilemmaTexts {
 
     EthicalMatrix       public matrix;
     HarmonyAgent        public harmony;
@@ -86,7 +87,7 @@ contract ThreeDilemmasTest is Test, RegistrationFixtures {
         vm.prank(coordinator);
         core.setCompositionTree(address(tree));
 
-        poll = new Poll(address(new RegistryStub()), coordinator);
+        poll = new Poll(address(new RegistryStub()), coordinator, address(core));
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -140,7 +141,7 @@ contract ThreeDilemmasTest is Test, RegistrationFixtures {
         // on the third nobody chose
 
         vm.prank(coordinator);
-        core.finalizeSession(session_id, tally, _nothing(), _nothing());
+        core.finalizeSession(session_id, tally, _nothing(), _nothing(), _textsOf("dilemma"));
 
         IBeTrueCore.SessionResult memory r = core.getSessionResult(session_id);
         assertEq(r.session_id, session_id, "the result names its own session");
@@ -164,13 +165,13 @@ contract ThreeDilemmasTest is Test, RegistrationFixtures {
             people.dilemmas[d] = IBeTrueCore.DilemmaTally(2, base, 1, base);
             vm.prank(coordinator);
             vm.expectRevert("Sides exceed the roster");
-            core.finalizeSession(session_id, people, _nothing(), _nothing());
+            core.finalizeSession(session_id, people, _nothing(), _nothing(), _textsOf("dilemma"));
 
             IBeTrueCore.SessionTally memory weight;
             weight.dilemmas[d] = IBeTrueCore.DilemmaTally(1, base, 1, base + 1);
             vm.prank(coordinator);
             vm.expectRevert("Weights exceed the roster");
-            core.finalizeSession(session_id, weight, _nothing(), _nothing());
+            core.finalizeSession(session_id, weight, _nothing(), _nothing(), _textsOf("dilemma"));
         }
         assertFalse(core.getSession(session_id).finalized, "a refused result closes nothing");
     }
@@ -230,7 +231,7 @@ contract ThreeDilemmasTest is Test, RegistrationFixtures {
     function test_there_is_no_fourth_dilemma_in_the_audit_trail() public {
         vm.prank(address(harmony));
         vm.expectRevert("Dilemma out of range");
-        matrix.triggerCell(1, 3, 2, 2, 50);
+        matrix.triggerCell(1, 3, EthicalMatrix.Side.OPTION_A, 2, 2, 50);
     }
 
     /// Three dilemmas, one credit: participation is applied once per session.
@@ -342,10 +343,8 @@ contract ThreeDilemmasTest is Test, RegistrationFixtures {
     // HELPERS
     // ══════════════════════════════════════════════════════════════════════
 
-    function _dilemmas() internal pure returns (bytes32[SESSION_DILEMMAS] memory h) {
-        h[0] = keccak256("first dilemma");
-        h[1] = keccak256("second dilemma");
-        h[2] = keccak256("third dilemma");
+    function _dilemmas() internal returns (bytes32[SESSION_DILEMMAS] memory) {
+        return _fingerprintsOf(_textsOf("dilemma"));
     }
 
     function _roster() internal pure returns (bytes32[] memory roster) {
@@ -373,7 +372,7 @@ contract ThreeDilemmasTest is Test, RegistrationFixtures {
 
         IBeTrueCore.SessionTally memory silent;
         vm.prank(coordinator);
-        core.finalizeSession(before, silent, _nothing(), _nothing());
+        core.finalizeSession(before, silent, _nothing(), _nothing(), _textsOf("dilemma"));
 
         int256[] memory deltas = new int256[](2);
         deltas[0] = 50;
@@ -415,11 +414,11 @@ contract ThreeDilemmasTest is Test, RegistrationFixtures {
 
         IBeTrueCore.SessionTally memory tally;
         vm.prank(coordinator);
-        core.finalizeSession(session_id, tally, a, b);
+        core.finalizeSession(session_id, tally, a, b, _textsOf("dilemma"));
     }
 
     function _config(uint256 max_messages)
-        internal view returns (IBeTrueCoreAntiCollusion.PollConfig memory c)
+        internal returns (IBeTrueCoreAntiCollusion.PollConfig memory c)
     {
         c.dilemma_hashes = _dilemmas();
         c.start_time     = block.timestamp;
@@ -428,6 +427,9 @@ contract ThreeDilemmasTest is Test, RegistrationFixtures {
     }
 
     function _openPoll(uint256 max_messages) internal returns (uint256 poll_id) {
+        // A poll belongs to a session, so the session is opened first.
+        if (core.getSessionCount() == 0) _open();
+
         IBeTrueCoreAntiCollusion.PollConfig memory c = _config(max_messages);
         vm.prank(coordinator);
         poll_id = poll.openPoll(c);

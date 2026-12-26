@@ -75,6 +75,16 @@ contract EthicalMatrix {
         GREEN           // Ematch >= 0.7 · collective judgment integrity confirmed
     }
 
+    /// @notice The side of a dilemma a cell was read on
+    /// @dev Two values and no third. Silence receives no colour, so no cell is
+    ///      ever read for it, and a type that cannot name it keeps the archive
+    ///      from holding such a record. A call that passes any other number is
+    ///      refused by the compiler's own check on enum arguments.
+    enum Side {
+        OPTION_A,
+        OPTION_B
+    }
+
     // ─────────────────────────────────────────────────────────────
     // STRUCTS
     // ─────────────────────────────────────────────────────────────
@@ -118,6 +128,15 @@ contract EthicalMatrix {
     /// @notice Address named to take over the registrar role, not yet in force
     address public pendingDeployer;
 
+    /// @notice Whose word a score is, written into every CellTriggered record
+    /// @dev The Harmony Agent reads a dilemma and reports a score. The protocol
+    ///      did not measure it. The records of a session stand side by side in
+    ///      one archive, and most of them hold figures the chain computed, so
+    ///      this one says for itself that its score is not of that kind. Stored
+    ///      as text and not as a number, so that it can be read in a raw log
+    ///      by someone who has none of this code.
+    bytes32 public constant SCORE_SOURCE = "agent testimony";
+
     /// @notice Number of times cells have been written
     /// @dev Incremented by populateCells, including a reload that rewrites
     ///      cells already present. The cells are the rules a verdict is
@@ -145,7 +164,8 @@ contract EthicalMatrix {
    /// @notice A matrix cell was triggered by one dilemma of a session
     /// @dev Keyed by session and dilemma, never by participant. The dilemma is
     ///      its position in the session, from 0: without it the cells of three
-    ///      questions would stand in one heap. The verdict is collective.
+    ///      questions would stand in one heap. The side is the option the cell
+    ///      was read on, A or B and never silence. The verdict is collective.
     ///      Naming a participant here would publish which ethical question that
     ///      person's judgement touched — a sharper disclosure than any rating.
     ///
@@ -167,8 +187,14 @@ contract EthicalMatrix {
     event CellTriggered(
         uint256 indexed session_id,
         uint8   indexed dilemma,
+        Side    indexed side,
         uint8   asilomar_id,
         uint8   tdsh_id,
+        /// @dev The version of the map this cell's priority was taken from. A
+        ///      cell can be rewritten after a session, and a reader who looks up
+        ///      the priority today may find another one. With the version they
+        ///      know which loading to read back.
+        uint256 matrix_version,
         /// @dev Published at a resolution of one unit in a hundred, per cell,
         ///      per session. The verdict beside it is derived from it by
         ///      computeVerdict, a public pure function, so the pair states one
@@ -178,6 +204,9 @@ contract EthicalMatrix {
         ///      times and leave the verdict unverifiable. That is the same trade
         ///      weighed on the aggregate counters. Audit lens B4.
         uint8   ematch_score,    // 0–100 (scaled from 0.0–1.0)
+        /// @dev Always SCORE_SOURCE. It speaks of the score alone: the colour
+        ///      beside it is this contract's own arithmetic over that score.
+        bytes32 score_source,
         Verdict verdict
     );
 
@@ -384,6 +413,7 @@ contract EthicalMatrix {
     function triggerCell(
         uint256 session_id,
         uint8 dilemma,
+        Side  side,
         uint8 asilomar_id,
         uint8 tdsh_id,
         uint8 ematch_score
@@ -401,6 +431,16 @@ contract EthicalMatrix {
         require(dilemma < SESSION_DILEMMAS, "Dilemma out of range");
 
         Verdict verdict = computeVerdict(ematch_score);
-        emit CellTriggered(session_id, dilemma, asilomar_id, tdsh_id, ematch_score, verdict);
+        emit CellTriggered(
+            session_id,
+            dilemma,
+            side,
+            asilomar_id,
+            tdsh_id,
+            matrixVersion,
+            ematch_score,
+            SCORE_SOURCE,
+            verdict
+        );
     }
 }

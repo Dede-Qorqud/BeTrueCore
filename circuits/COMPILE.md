@@ -641,7 +641,12 @@ forge create contracts/NINNullifierRegistry.sol:NINNullifierRegistry \
   --rpc-url "$SEPOLIA_RPC_URL" --private-key "$DEPLOYER_KEY" --broadcast \
   --constructor-args "$VERIFIER_ADDRESS" "$CORE_ADDRESS"
 
-# 3. Wire the registry to Poll.sol.
+# 3. Deploy Poll.sol, then wire the registry to it.
+# Poll takes the registry, the coordinator and the core, in that order. It
+# reads the core to give a poll the number and the dilemmas of its session.
+forge create src/Poll.sol:Poll \
+  --rpc-url "$SEPOLIA_RPC_URL" --private-key "$DEPLOYER_KEY" --broadcast \
+  --constructor-args "$REGISTRY_ADDRESS" "$COORDINATOR_ADDRESS" "$CORE_ADDRESS"
 # Until this is done, verifyAndRegister reverts with OnlyPoll and nobody can
 # enter a session. Deployment is not finished without it.
 cast send "$REGISTRY_ADDRESS" "setPoll(address)" "$POLL_ADDRESS" \

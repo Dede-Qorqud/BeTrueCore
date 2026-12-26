@@ -9,6 +9,7 @@ import "../src/HarmonyAgent.sol";
 import "../src/VWUEngine.sol";
 import "../contracts/RegistrationVerifier.sol";
 import "../contracts/CompositionTree.sol";
+import "./DilemmaTexts.sol";
 import "./RegistrationFixtures.sol";
 import "./CompositionTreeStub.sol";
 import "./PoseidonT3Bytecode.sol";
@@ -60,7 +61,7 @@ contract ExitVerifierStandIn is IExitVerifier {
 
 /// @dev What both suites share: the core and its neighbours, wired, with no
 ///      tree yet. Each suite brings its own.
-abstract contract ExitHarness is Test, RegistrationFixtures {
+abstract contract ExitHarness is Test, RegistrationFixtures, DilemmaTexts {
 
     EthicalMatrix        internal matrix;
     HarmonyAgent         internal harmony;
@@ -142,10 +143,8 @@ abstract contract ExitHarness is Test, RegistrationFixtures {
     }
 
     function _open() internal returns (uint256 session_id) {
-        bytes32[SESSION_DILEMMAS] memory dilemmas;
-        dilemmas[0] = keccak256("first dilemma");
-        dilemmas[1] = keccak256("second dilemma");
-        dilemmas[2] = keccak256("third dilemma");
+        bytes32[SESSION_DILEMMAS] memory dilemmas =
+            _fingerprintsOf(_textsOf("dilemma"));
 
         vm.prank(coordinator);
         session_id = core.openSession(dilemmas, DURATION);
@@ -174,7 +173,7 @@ abstract contract ExitHarness is Test, RegistrationFixtures {
         vm.warp(block.timestamp + DURATION + 1);
 
         vm.prank(coordinator);
-        core.finalizeSession(session_id, tally, none, none);
+        core.finalizeSession(session_id, tally, none, none, _textsOf("dilemma"));
     }
 
     /// @dev End a session the way the community ends one: finalized, then

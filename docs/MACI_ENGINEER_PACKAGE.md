@@ -57,8 +57,14 @@ BeTrueCore L1 Layer
 // BeTrueCoreCore.sol calls:
 uint256 session_id = openSession(dilemma_hashes, duration_seconds); // three hashes
 
-// Poll.sol is deployed simultaneously:
-// Poll.sol tracks: startTime, endTime, maxValues, treeDepths
+// Each hash is dilemmaFingerprint of the text, src/IBeTrueCore.sol: SHA-256 over
+// four lines, the question, Option A, Option B and a random line. Check the form
+// here: the chain cannot, and a session whose text is wrong or lost never ends.
+
+// Then the poll of that session. The order cannot be reversed:
+uint256 poll_id = openPoll(config); // poll_id == session_id
+// Poll.sol asks the core which session is open, takes its number, and refuses
+// dilemmas that are not the session's three in the session's order.
 ```
 
 ### Phase 2: Choice Submission (during time window)
@@ -116,7 +122,10 @@ separately, and reports the cells, their scores and its own conclusion —
 one conclusion per side, none for silence. It is not given the
 figures of the result: neither the counts nor the sums of weight
         ↓
-BeTrueCoreCore.finalizeSession(session_id, tally, reports_a, reports_b)
+BeTrueCoreCore.finalizeSession(session_id, tally, reports_a, reports_b, dilemma_texts)
+   the three texts come with the result, byte for byte as they were
+   hashed. One that does not match refuses the whole call; the rest
+   are published as DilemmaPublished.
    two reports per dilemma travel in this call, six in all.
    finalizeSession hands each pair to HarmonyAgent.computeFinalVerdict, which recomputes the verdict from
    the reported cells by the map's own rule, and the verdicts it returns
@@ -474,6 +483,7 @@ const voteOptionTreeDepth = 2;
 - [ ] Deploy `contracts/CompositionTree.sol` with that hasher and with BeTrueCoreCore as its registrar — the core's address is a constructor argument, so the core is deployed first and this order cannot be reversed
 - [ ] Wire the tree into the core (setCompositionTree). It can be set ONCE and is refused unless the tree names this core as registrar, so a mistyped address cannot be wired. Until it is set, openSession reverts: a deployment that forgets this step cannot quietly run a session against an empty root. What the check cannot establish is that the tree offered is the community's own rather than an empty one built to pass it — the published address is what a reader checks, and this step belongs to the same continuous run as the deployments above
 - [ ] Deploy NINNullifierRegistry with the verifier address and the address of BeTrueCoreCore. IT TAKES NO ROOT and holds none: it asks the session which root that session opened with. The core must therefore already exist, which is why this step moved below the three above it. Both addresses are refused as zero at deployment rather than at the first entry
+- [ ] Deploy Poll.sol with three addresses: the registry, the coordinator and BeTrueCoreCore. The core is a constructor argument with no setter behind it, because a poll belongs to a session of that core and to no other
 - [ ] Point the registry at Poll.sol (setPoll) — until this is done, verifyAndRegister reverts with OnlyPoll and nobody can enter a session
 - [ ] THERE IS NO STEP FOR WRITING A ROOT, and no function to call: `updateMerkleRoot` was removed on 28 November 2026 together with the root it wrote. Nothing has to be done after a registration batch for proofs to keep verifying, and REGISTRATION IS NOT FROZEN for the duration of a session — asking stays open and the request waits in the queue, the tree is written once the session has been finalized and credited, and a proof built at the start of a session is as good at its end
 - [ ] Carry the rule through to the participant, at both ends, which is a different thing from the freeze that used to be here: someone who registers while a session is open is registered at once and joins from the next session, and someone who asks to leave stays a participant of this session and leaves from the next one. The application tells them so at the moment of asking — both are confirmed when the current session ends. This is not a limitation of the chain but the shape of the architecture: the roster is fixed when a session opens (`src/IBeTrueCore.sol`, Session) because a set must be closed before mutual observation begins. Do not let a late registrant be counted into a session whose roster was already taken, and do not drop a leaver from the roster of a session that is still owed its credit
