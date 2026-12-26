@@ -64,7 +64,9 @@ uint256 session_id = openSession(dilemma_hashes, duration_seconds); // three has
 // Then the poll of that session. The order cannot be reversed:
 uint256 poll_id = openPoll(config); // poll_id == session_id
 // Poll.sol asks the core which session is open, takes its number, and refuses
-// dilemmas that are not the session's three in the session's order.
+// dilemmas that are not the session's three in the session's order. It closes
+// when the session closes: openPoll takes no times of its own. Call it straight
+// after openSession, because ballots are accepted only from then on.
 ```
 
 ### Phase 2: Choice Submission (during time window)
@@ -463,7 +465,8 @@ The shape of the claim: whoever can punish everyone needs to identify no one. Th
 
 ```typescript
 // Recommended session configuration
-const pollDuration = 3600;        // 1 hour time window
+const sessionDuration = 86100;    // seconds, 20:05 to 20:00 the next day; goes to
+                                  // openSession, and the poll takes its hours from there
 const maxMessages = 20;           // max ballots PER PARTICIPANT per session, not per dilemma;
                                   // twenty actions over all seven steps, and only ballots reach Poll
 const dilemmasPerBallot = 3;      // one ballot answers the whole agenda

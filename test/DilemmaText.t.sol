@@ -234,6 +234,45 @@ contract DilemmaTextTest is Test, DilemmaTexts {
         );
     }
 
+    /// One set of hours. The poll takes ballots up to the session's last second
+    /// and closes with it, even when it was opened later than the session.
+    function test_a_poll_closes_when_its_session_does() public {
+        string[SESSION_DILEMMAS] memory texts = _textsOf("dilemma");
+        bytes32[SESSION_DILEMMAS] memory own = _fingerprintsOf(texts);
+        uint256 session_id = _open(texts);
+        IBeTrueCore.Session memory s = core.getSession(session_id);
+
+        vm.warp(s.start_time + 5 minutes);
+        vm.expectEmit(true, true, true, true, address(poll));
+        emit IBeTrueCoreAntiCollusion.PollOpened(session_id, own, s.start_time, s.end_time);
+        _openPoll(own);
+
+        vm.warp(s.end_time - 1);
+        assertTrue(core.isSessionActive(session_id), "the last second of the session");
+        assertTrue(poll.isPollActive(session_id), "is the last second of the poll");
+
+        vm.warp(s.end_time);
+        assertFalse(core.isSessionActive(session_id));
+        assertFalse(poll.isPollActive(session_id));
+        assertEq(
+            uint8(poll.getPollState(session_id)),
+            uint8(IBeTrueCoreAntiCollusion.PollState.LOCKED)
+        );
+        IBeTrueCoreAntiCollusion.Message memory late;
+        vm.expectRevert(abi.encodeWithSelector(Poll.PollNotActive.selector, session_id));
+        poll.publishMessage(session_id, late);
+    }
+
+    /// A session whose time is over opens no poll, though its result is not out.
+    function test_no_poll_opens_after_the_session_closed() public {
+        string[SESSION_DILEMMAS] memory texts = _textsOf("dilemma");
+        bytes32[SESSION_DILEMMAS] memory own = _fingerprintsOf(texts);
+        uint256 session_id = _open(texts);
+
+        vm.warp(core.getSession(session_id).end_time);
+        _pollRefused(own, abi.encodeWithSelector(Poll.NoOpenSession.selector));
+    }
+
     // ══════════════════════════════════════════════════════════════════════
     // WHAT A CELL'S RECORD SAYS ABOUT ITSELF
     // ══════════════════════════════════════════════════════════════════════
@@ -347,11 +386,9 @@ contract DilemmaTextTest is Test, DilemmaTexts {
     }
 
     function _config(bytes32[SESSION_DILEMMAS] memory hashes)
-        internal view returns (IBeTrueCoreAntiCollusion.PollConfig memory c)
+        internal pure returns (IBeTrueCoreAntiCollusion.PollConfig memory c)
     {
         c.dilemma_hashes = hashes;
-        c.start_time     = block.timestamp;
-        c.end_time       = block.timestamp + DURATION;
         c.max_messages   = 20;
     }
 

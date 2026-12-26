@@ -127,17 +127,18 @@ interface IBeTrueCoreAntiCollusion {
     /// @notice Current state of a poll
     /// @dev Only two of these are ever written to storage: openPoll writes
     ///      ACTIVE, finalizePoll writes FINALIZED. PENDING and LOCKED are
-    ///      derived from the declared window by getPollState — they are how a
-    ///      stored ACTIVE reads before start_time and after end_time.
+    ///      never written: PENDING is the zero value, what a number reads as
+    ///      before any poll was opened under it, and LOCKED is how a stored
+    ///      ACTIVE reads once the session's time is over.
     ///      Reordering the members was free while nothing was deployed. Since
     ///      8.12.2026 a Poll is on OP Sepolia with stored values behind it, so
     ///      reordering now invalidates them. That installation is disposable,
     ///      see DEPLOYMENTS.md, so the cost today is one redeployment and the
     ///      cost once a community is behind it would be a migration.
     enum PollState {
-        PENDING,    // opened, declared window has not started yet
-        ACTIVE,     // inside the window, accepting joins and messages
-        LOCKED,     // window closed, awaiting coordinator finalization
+        PENDING,    // no poll opened under this number yet
+        ACTIVE,     // the session is running, joins and messages accepted
+        LOCKED,     // the session's time is over, awaiting finalization
         FINALIZED   // result published with ZK correctness proof
     }
 
@@ -184,12 +185,11 @@ interface IBeTrueCoreAntiCollusion {
     }
 
     /// @notice Poll configuration set at opening
-    /// @dev start_time is the declared opening of the window, not the moment
-    ///      openPoll happened to be called. The two coincide when a poll is
-    ///      opened to start at once; they differ when a session is announced
-    ///      ahead of time, which is the ordinary case for a daily dilemma.
-    ///      Both edges are enforced — see whenActive and isPollActive in
-    ///      Poll.sol.
+    /// @dev No times are given here. A poll keeps the hours of its session, and
+    ///      openPoll reads them from the core. Two sets of hours could differ,
+    ///      and either way it cost someone: a poll that outlived its session
+    ///      took ballots nobody would count, and one that ended first turned
+    ///      into silence the choice of whoever meant to choose later.
     struct PollConfig {
         /// @dev One 32-byte commitment to each of the three dilemma texts, in the
         ///      order the session holds them. They have to be the session's own:
@@ -210,8 +210,6 @@ interface IBeTrueCoreAntiCollusion {
         ///      match. It does not make the text safe to read.
         ///      Audit lens B1.
         bytes32[SESSION_DILEMMAS] dilemma_hashes;
-        uint256 start_time;       // declared start of the window
-        uint256 end_time;         // declared end; start_time + duration
         /// @dev Anti-spam cap PER PARTICIPANT (at most 20), counted over the
         ///      session and not per dilemma: a ballot answers all three, and
         ///      the contract does not see which answer in it changed.
@@ -313,6 +311,7 @@ interface IBeTrueCoreAntiCollusion {
     // ══════════════════════════════════════════════════════════════════════
 
     /// @notice Emitted when a new poll is opened
+    /// @dev start_time and end_time are the session's own.
     event PollOpened(
         uint256 indexed poll_id,
         bytes32[SESSION_DILEMMAS] dilemma_hashes,
@@ -389,7 +388,7 @@ interface IBeTrueCoreAntiCollusion {
     ///      as the present one. What the quorum is, what it costs us, and why
     ///      the requirements table marks it an external dependency: see the
     ///      note at the coordinator field in Poll.sol.
-    ///      Deploys the poll with a fixed time window.
+    ///      The poll closes when its session does; the hours are the core's.
     /// @param config Full poll configuration including coordinator public key
     /// @return poll_id Number of the session this poll belongs to
     function openPoll(PollConfig calldata config)
@@ -465,8 +464,7 @@ interface IBeTrueCoreAntiCollusion {
 
     /// @notice Get the current state of a poll
     /// @dev Derived, not read straight off storage: a stored ACTIVE reads as
-    ///      PENDING before start_time and as LOCKED after end_time. See the
-    ///      note on PollState.
+    ///      LOCKED once the session's time is over. See the note on PollState.
     function getPollState(uint256 poll_id) external view returns (PollState);
 
     /// @notice Get the total number of messages published in a poll
