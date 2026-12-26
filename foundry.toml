@@ -25,7 +25,8 @@ ffi            = false
 # Verifier.sol and NINNullifierRegistry.sol, BeTrueCore.t.sol,
 # Assertions.t.sol and RegistrationProof.t.sol import RegistrationVerifier.sol,
 # CompositionTree.t.sol imports CompositionTree.sol, ExitRight.t.sol imports
-# ExitRight.sol, and ExitProof.t.sol imports ExitProofVerifier.sol.
+# ExitRight.sol, ExitProof.t.sol imports ExitProofVerifier.sol, and
+# BallotProof.t.sol imports BallotProofVerifier.sol.
 # The consequence worth knowing before adding a file here: one that no test
 # imports is never compiled by `forge test`, so it can be broken while the
 # Assertions check still passes. Build the directory as a root with:

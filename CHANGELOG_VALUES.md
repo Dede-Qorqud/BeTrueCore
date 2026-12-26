@@ -16,6 +16,49 @@ Two headings in this file carry a task number, F9 and F7. Those are internal
 labels for the pass of work a value came out of, and they tell a reader of this
 repository nothing. Later headings carry the date and the subject alone.
 
+## 26 December 2026, whose ballot it is
+
+### uint256 seat_seal, in event MessagePublished
+
+In `src/IBeTrueCoreAntiCollusion.sol`, and in the arguments of `publishMessage`.
+A hash of the leaf the ballot belongs to, the session and a random value.
+
+The leaves are public, so everything rests on the random value. Drawn at full
+width and anew for each ballot, it leaves nothing to compare. Guessable, it
+names the leaf, and used twice it shows two ballots to be of one person. No
+contract checks how it was drawn, so this is an obligation of the application.
+Whoever drew the value can open the seal and show that a ballot is theirs. They
+could show that already, by their address. It does not show what the ballot
+holds or whether it counts.
+
+### bytes32 nullifier, in every ballot
+
+In the arguments of `publishMessage`. Published at entry already, and named again
+with each ballot. The event leaves it out on purpose.
+
+What it adds is that the ballots of one label are tied together in the calls.
+Until now the sending address tied them, and from the same address it still
+does. What is new is that sending from another address no longer unties them.
+Read beside `ParticipantJoined`, it gives whoever knows a person's label the
+number of that person's ballots and their times. It ties nothing across
+sessions.
+
+### IBallotProofVerifier public immutable ballotVerifier
+
+In `src/Poll.sol`. A contract address and nothing about people. A reader needs it
+to know what ballots were checked against.
+
+### function ballotHash(uint256 poll_id, uint256 ballot_number, Message message)
+
+In `src/Poll.sol`. It computes from what the caller gives it and reads nothing
+that is stored, so it discloses nothing.
+
+### Removed: event ChoiceRecorded(uint256 session_id)
+
+It left `src/BeTrueCoreCore.sol` together with `submitChoice`. Its count was
+described as the turnout, and any address could raise it. How many chose each
+side of a dilemma and how many stayed silent is in the result.
+
 ## 26 December 2026, the text of a dilemma and the record of a cell
 
 ### event DilemmaPublished(uint256 session_id, uint8 dilemma, string text)

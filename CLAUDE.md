@@ -35,13 +35,13 @@ src/              IBeTrueCore, IBeTrueCoreAntiCollusion, BeTrueCoreCore,
                   Poll, MessageProcessor, EthicalMatrix, HarmonyAgent,
                   VWUEngine
 contracts/        NINNullifierRegistry, Verifier, RegistrationVerifier,
-                  ExitProofVerifier, CompositionTree, ExitRight (outside src/ —
-                  separate build profile)
+                  ExitProofVerifier, BallotProofVerifier, CompositionTree,
+                  ExitRight (outside src/ — separate build profile)
 circuits/         NINCommitment.circom, NINIdentityProof.circom,
-                  NINExitProof.circom, lib/BinaryMerkleTree.circom,
-                  COMPILE.md, README.md
-test/             BeTrueCore.t.sol — 39 tests of mechanics
-                  Assertions.t.sol — 37 tests of architectural promises
+                  NINExitProof.circom, NINBallotProof.circom,
+                  lib/BinaryMerkleTree.circom, COMPILE.md, README.md
+test/             BeTrueCore.t.sol — 37 tests of mechanics
+                  Assertions.t.sol — 36 tests of architectural promises
                   CompositionTree.t.sol — 21 tests of the tree itself, against
                   a real Poseidon
                   MessageProcessor.t.sol — 34 tests of the session state tree,
@@ -51,6 +51,8 @@ test/             BeTrueCore.t.sol — 39 tests of mechanics
                   against, with a stand-in for the verifier
                   ExitProof.t.sol — 9 tests of a real exit proof, all the way
                   through the core
+                  BallotProof.t.sol — 17 tests of whose ballot it is, with
+                  real proofs
                   RegistrationProof.t.sol — 11 tests of the registration proof
                   VerifierRegistry.t.sol — 9 tests of the voting verifier
                   ThreeDilemmas.t.sol — 14 tests of a session of three
@@ -61,6 +63,8 @@ test/             BeTrueCore.t.sol — 39 tests of mechanics
                   RegistrationFixtures.sol — two real proofs, no tests of its own
                   DilemmaTexts.sol — the texts sessions are opened with, no tests
                   CompositionTreeStub.sol — a stand-in for the tree, no tests
+                  BallotVerifierStub.sol — a stand-in for the ballot verifier,
+                  no tests
                   PoseidonT3Bytecode.sol — circomlib's Poseidon, no tests
 docs/             ARCHITECTURE_FOUNDATION, AUTHORITY_CHAIN, MAPPING_MODEL,
                   MACI_ENGINEER_PACKAGE, L5_MANAGED_AGENTS
@@ -71,7 +75,7 @@ docs/             ARCHITECTURE_FOUNDATION, AUTHORITY_CHAIN, MAPPING_MODEL,
 ## 2. Build and test
 
 ```bash
-forge test            # src/ + test/ — 227 tests, all passing
+forge test            # src/ + test/ — 241 tests, all passing
 forge build           # src/ only
 FOUNDRY_PROFILE=contracts forge build    # contracts/ — separate profile
 ```

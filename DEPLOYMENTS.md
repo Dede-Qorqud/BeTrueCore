@@ -90,6 +90,12 @@ provable commitments, and resistance to an extra entry still rests on the
 identifier checked at the e-government gateway, in the client — an
 organisational guarantee, named as one wherever it is claimed.
 
+**The code has moved on.** What stands on the network is the source of commit
+`cf2a538`. There, the core still has `submitChoice`, which spends any label for
+anybody, and `Poll` still gives the right to vote to the address that entered,
+so a copied entry takes the seat. Both were closed in the repository on 26
+December 2026 and stand open on the network until the next deployment.
+
 ### Checking it without trusting this file
 
 Open any address above in the explorer. The run is reconstructible from the
