@@ -313,8 +313,12 @@ contract HarmonyAgent {
         EthicalMatrix.Verdict verdict_a,
         EthicalMatrix.Verdict verdict_b
     ) {
-        SideOutcome memory out_a = _computeSide(session_id, dilemma, side_a);
-        SideOutcome memory out_b = _computeSide(session_id, dilemma, side_b);
+        SideOutcome memory out_a = _computeSide(
+            session_id, dilemma, EthicalMatrix.Side.OPTION_A, side_a
+        );
+        SideOutcome memory out_b = _computeSide(
+            session_id, dilemma, EthicalMatrix.Side.OPTION_B, side_b
+        );
 
         verdict_a = out_a.verdict;
         verdict_b = out_b.verdict;
@@ -361,6 +365,7 @@ contract HarmonyAgent {
     function _computeSide(
         uint256    session_id,
         uint8      dilemma,
+        EthicalMatrix.Side option,
         SideReport memory side
     ) internal returns (SideOutcome memory outcome) {
         require(
@@ -434,15 +439,15 @@ contract HarmonyAgent {
             }
 
             // Emit individual cell trigger to Celestia DA audit trail.
-            // The record carries an agent-reported score and is not marked as
-            // such: in the archive it is indistinguishable from a quantity the
-            // protocol measured. Marking provenance changes the record format
-            // and the L2 to L4 boundary, so it is a decision and not a fix.
-            // Nor does the record say which side it belongs to — the same
-            // question, one step further, and held open with it.
+            // The record names the side the cell was read on and the version of
+            // the map its priority came from, and it marks the score as the
+            // agent's testimony. A reader of the archive therefore does not
+            // take it for something the protocol measured. The matrix adds the
+            // version and the mark itself, so nothing here can leave them out.
             matrix.triggerCell(
                 session_id,
                 dilemma,
+                option,
                 side.asilomar_ids[i],
                 side.tdsh_ids[i],
                 side.ematch_scores[i]

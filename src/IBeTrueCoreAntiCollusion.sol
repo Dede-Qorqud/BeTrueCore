@@ -192,11 +192,15 @@ interface IBeTrueCoreAntiCollusion {
     ///      Poll.sol.
     struct PollConfig {
         /// @dev One 32-byte commitment to each of the three dilemma texts, in the
-        ///      order the session holds them. What follows is said of each.
-        ///      A 32-byte commitment to the dilemma text. The text itself is
+        ///      order the session holds them. They have to be the session's own:
+        ///      openPoll compares them with the core and refuses any other.
+        ///      What follows is said of each.
+        ///      A 32-byte commitment to the dilemma text, taken the way
+        ///      dilemmaFingerprint in IBeTrueCore.sol says. The text itself is
         ///      written by participants — it is a prompt the community
-        ///      selected into the session agenda — and it lives off-chain,
-        ///      where the L5 observation agents read it. That makes it the
+        ///      selected into the session agenda — and while the session runs
+        ///      it lives off-chain, where the L5 observation agents read it.
+        ///      The core publishes it with the result. That makes it the
         ///      input surface set out in docs/AUTHORITY_CHAIN.md, §13: text an
         ///      outsider can place in front of a language model by taking
         ///      part. What this field contributes is worth stating exactly: it
@@ -204,8 +208,6 @@ interface IBeTrueCoreAntiCollusion {
         ///      the session can afterwards be checked against the text that
         ///      was actually read, and a text substituted later does not
         ///      match. It does not make the text safe to read.
-        ///      Open item, recorded in §13: the commitment function and the
-        ///      place the text is published are fixed nowhere in the code.
         ///      Audit lens B1.
         bytes32[SESSION_DILEMMAS] dilemma_hashes;
         uint256 start_time;       // declared start of the window
@@ -389,7 +391,7 @@ interface IBeTrueCoreAntiCollusion {
     ///      note at the coordinator field in Poll.sol.
     ///      Deploys the poll with a fixed time window.
     /// @param config Full poll configuration including coordinator public key
-    /// @return poll_id Unique identifier for this poll
+    /// @return poll_id Number of the session this poll belongs to
     function openPoll(PollConfig calldata config)
         external
         returns (uint256 poll_id);

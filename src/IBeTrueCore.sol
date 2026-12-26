@@ -17,6 +17,44 @@ pragma solidity ^0.8.24;
 // carries that position.
 uint256 constant SESSION_DILEMMAS = 3;
 
+/// @notice The fingerprint of one dilemma: SHA-256 over the bytes of its text
+/// @dev This is the only place that says how a dilemma is hashed. Everything
+///      else in the package calls this function or points here.
+///
+///      What the text is. One file per dilemma, four lines:
+///        1. the question
+///        2. Option A
+///        3. Option B
+///        4. a random line, 64 hexadecimal characters drawn afresh for each
+///           dilemma of each session
+///      in the language the participants read it in. A translation is another
+///      text and has another fingerprint. The bytes are UTF-8 in the composed
+///      form (NFC), with no byte order mark. A single line feed stands between
+///      two lines and none stands after the last. No line holds a line break of
+///      its own.
+///
+///      Why SHA-256 and not the chain's own keccak256. Whoever holds the
+///      published text checks it with a tool that is already on most machines
+///      (sha256sum, openssl, certutil) and needs no code of this project.
+///
+///      Why the random line. The fingerprint is public from the moment the
+///      session opens and the text is not public until the result is. Without
+///      the line a stranger who guessed the wording could confirm the guess
+///      against the chain while the session runs. It does not stop a
+///      participant from showing the text to someone: they see the whole of it,
+///      the random line included.
+///
+///      Why the form is not checked on chain. finalizeSession could refuse a
+///      text of three lines or of five, but by then the fingerprint is fixed
+///      and the text cannot be put right, so the refusal would hold back that
+///      session and every one after it. The form belongs to the application,
+///      and it has to be checked there before openSession is called. The chain
+///      checks the one thing that has to hold: that these are the bytes the
+///      session was opened with.
+function dilemmaFingerprint(string memory text) pure returns (bytes32) {
+    return sha256(bytes(text));
+}
+
 /// @title IBeTrueCore
 /// @notice Core interface for BeTrueCore — cryptographic infrastructure for
 ///         sovereign collective decision-making
@@ -207,7 +245,7 @@ interface IBeTrueCore {
     ///      belonged to which session, so that a later root cannot be presented
     ///      as the one a past session was decided on.
     struct Session {
-        bytes32[SESSION_DILEMMAS] dilemma_hashes; // 32-byte commitment to each dilemma text; see AUTHORITY_CHAIN.md §13
+        bytes32[SESSION_DILEMMAS] dilemma_hashes; // dilemmaFingerprint of each text, at the head of this file
         uint256 start_time;           // Session open timestamp
         uint256 end_time;             // Time lock — after this, choices are final
         uint256 roster_count;         // Participants registered when the session opened
@@ -438,7 +476,9 @@ interface IBeTrueCore {
     ///      participants and the sum of their weight are written into the
     ///      Session record here and never again. Registrations that arrive
     ///      while the session is open take effect from the next one.
-    /// @param dilemma_hashes 32-byte commitment to each dilemma text (AUTHORITY_CHAIN.md §13)
+    ///      Keep the texts. finalizeSession asks for them, and a session whose
+    ///      text is lost can never be finished.
+    /// @param dilemma_hashes dilemmaFingerprint of each text, in agenda order
     /// @param duration_seconds Session duration before time lock
     function openSession(
         bytes32[SESSION_DILEMMAS] calldata dilemma_hashes,
@@ -466,15 +506,22 @@ interface IBeTrueCore {
     ///      Until this revision the submitted verdicts were stored and
     ///      compared with nothing, so a coordinator could recompute one
     ///      verdict and finalize another with no check noticing.
+    ///
+    ///      The texts of the dilemmas come with the result and are published by
+    ///      this call, one DilemmaPublished event each. A text whose fingerprint
+    ///      is not the one the session opened with is refused, and the result
+    ///      with it, so no result stands without the question it answers.
     /// @param session_id Session to finalize
     /// @param tally The two sides of each dilemma, with one proof hash
     /// @param reports_a What the agent read on Option A of each dilemma
     /// @param reports_b What the agent read on Option B of each dilemma
+    /// @param dilemma_texts The three texts, byte for byte as they were hashed
     function finalizeSession(
         uint256 session_id,
         SessionTally calldata tally,
         AgentReport[SESSION_DILEMMAS] calldata reports_a,
-        AgentReport[SESSION_DILEMMAS] calldata reports_b
+        AgentReport[SESSION_DILEMMAS] calldata reports_b,
+        string[SESSION_DILEMMAS] calldata dilemma_texts
     ) external;
 
     // ─────────────────────────────────────────────────────────────

@@ -28,16 +28,16 @@ import "./VWUEngine.sol";
 /// Stage A closed the log; it did not close the input.
 /// See AUTHORITY_CHAIN.md §11.
 ///
-/// No participant-authored text reaches this contract (audit lens B1)
-/// A session is opened with a hash of each of its three dilemmas, and a choice
-/// arrives encrypted: one ballot, one answer per dilemma. The prompts, the
-/// agenda they are selected into, and the texts of the dilemmas themselves
-/// exist only off-chain — which is also where the L5 observation agents read them. The consequence is worth stating in
-/// both directions. Nothing in this file can be steered by text, so no change
-/// here closes prompt injection; and nothing in this file can be relied on to
-/// close it either, so treating the absence of a surface as a defence would be
-/// a claim the code does not support. What the chain contributes is the hashes:
-/// they fix which texts were in force. The boundary itself is in
+/// Participant-authored text reaches this contract once (audit lens B1)
+/// A session is opened with the fingerprint of each of its three dilemmas, and
+/// a choice arrives encrypted: one ballot, one answer per dilemma. The texts
+/// themselves come with the result. finalizeSession compares each with the
+/// fingerprint, writes it to the log and reads nothing else out of it. Nothing
+/// in this file branches on what a text says, so nothing here can be steered by
+/// one, and no change here closes prompt injection either: the L5 agents read
+/// the same text off-chain, before it is published. What the chain contributes
+/// is that a text shown afterwards is the text that was in force. The prompts
+/// that were not selected never reach the chain. The boundary itself is in
 /// docs/AUTHORITY_CHAIN.md, §13.
 
 /// @title IRegistrationVerifier
@@ -340,7 +340,8 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      topics, so a log cannot be searched by one dilemma's hash: a topic
     ///      over an array holds the hash of the array and names none of them.
     ///      What the event adds is durability of the anchor. The text
-    ///      behind each hash is what the L5 observation agents read, and a
+    ///      behind each hash is published at the end by DilemmaPublished. It
+    ///      is what the L5 observation agents read, and a
     ///      report about a session can be checked afterwards only against the
     ///      text that was actually in force. An archive assembled from events
     ///      was carrying the end of a session and not its beginning.
@@ -411,6 +412,25 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      further than the sums did alone; that is recorded there, in one
     ///      place rather than two.
     event SessionFinalized(uint256 indexed session_id, SessionResult result);
+
+    /// @notice The text of one dilemma, published with the result it belongs to
+    /// @dev This is where a dilemma's text is published, and the only place.
+    ///      Emitted by finalizeSession, once for each dilemma, after the text
+    ///      has been matched with the fingerprint the session opened with. What
+    ///      the text consists of and how the fingerprint is taken: see
+    ///      dilemmaFingerprint in IBeTrueCore.sol.
+    ///
+    ///      Until this event the text is seen by the participants alone. After
+    ///      it the text is public for good: a log cannot be taken back, so
+    ///      whatever a dilemma says about a person stays said. Nodes may drop
+    ///      old logs, and then the text comes from an archive. Wherever a copy
+    ///      comes from, the fingerprint in SessionOpened says whether it is the
+    ///      right one.
+    event DilemmaPublished(
+        uint256 indexed session_id,
+        uint8   indexed dilemma,
+        string  text
+    );
 
     // ─────────────────────────────────────────────────────────────
     // THE STATUS TABLE IS NOT HERE
@@ -1028,17 +1048,20 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      the contract. Opening at L1 and opening at L2 are the same act and
     ///      cannot stand behind two different roles.
     ///
-    ///      What the hashes are not tied to (audit lens B1). Two links are
-    ///      missing, and both bear on the text the L5 agents read. First:
-    ///      nothing here shows that these dilemmas came from the agenda the
-    ///      community selected. The coordinator supplies the hashes and the
-    ///      contract records them, while the selection of the three agenda items
-    ///      happens off-chain and leaves no trace this contract can check.
-    ///      Second: openPoll in Poll.sol takes three hashes of its own, and
-    ///      no function in either contract compares the two sets, so L1 and L2 can
-    ///      hold different hashes for what is meant to be one session. Until
-    ///      both links exist, the hashes fix which texts this contract was told
-    ///      about, not which texts the community chose.
+    ///      What the hashes are not tied to (audit lens B1). Nothing here shows
+    ///      that these dilemmas came from the agenda the community selected.
+    ///      The coordinator supplies the hashes and the contract records them,
+    ///      while the selection of the three agenda items happens off-chain and
+    ///      leaves no trace this contract can check. Until that link exists,
+    ///      the hashes fix which texts this contract was told about, not which
+    ///      texts the community chose. The other link once missing here is
+    ///      made: openPoll in Poll.sol reads this session and refuses three
+    ///      dilemmas that are not its own.
+    ///
+    ///      A hash that no text answers cannot be told from a good one here. It
+    ///      is found out at the end, when finalizeSession has no text to match,
+    ///      and by then the session can be neither finished nor cancelled. The
+    ///      application checks the three texts before it calls this.
     function openSession(
         bytes32[SESSION_DILEMMAS] calldata dilemma_hashes,
         uint256 duration_seconds
@@ -1146,6 +1169,12 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      the Panorama is the moment of showing, not the moment of
     ///      becoming knowable.
     ///
+    ///      The texts are opened here too, and for the same moment. Each is
+    ///      matched with the fingerprint the session opened with, and a text
+    ///      that does not match refuses the whole result. The cost was accepted
+    ///      with the decision: a lost text leaves the session unfinished, and
+    ///      an unfinished session holds back every one after it.
+    ///
     ///      This call is the only path to a verdict. computeFinalVerdict is
     ///      onlyCoordinator on HarmonyAgent, so that contract's coordinator
     ///      has to be this one for the call below to go through — a wiring
@@ -1158,7 +1187,8 @@ contract BeTrueCoreCore is IBeTrueCore {
         uint256 session_id,
         SessionTally calldata tally,
         AgentReport[SESSION_DILEMMAS] calldata reports_a,
-        AgentReport[SESSION_DILEMMAS] calldata reports_b
+        AgentReport[SESSION_DILEMMAS] calldata reports_b,
+        string[SESSION_DILEMMAS] calldata dilemma_texts
     ) external override onlyCoordinator sessionExists(session_id) {
         Session storage session = sessions[session_id];
         require(!session.finalized, "Already finalized");
@@ -1174,6 +1204,9 @@ contract BeTrueCoreCore is IBeTrueCore {
         result.zk_proof_hash = tally.zk_proof_hash;
 
         for (uint8 d = 0; d < SESSION_DILEMMAS; d++) {
+            // The question first: a result is not accepted without it.
+            _publishDilemma(session_id, d, session.dilemma_hashes[d], dilemma_texts[d]);
+
             result.dilemmas[d] = _withSilence(
                 tally.dilemmas[d],
                 session.roster_count,
@@ -1202,6 +1235,17 @@ contract BeTrueCoreCore is IBeTrueCore {
         }
 
         emit SessionFinalized(session_id, result);
+    }
+
+    /// @notice Match one text with its fingerprint and write it to the log
+    function _publishDilemma(
+        uint256 session_id,
+        uint8   dilemma,
+        bytes32 fingerprint,
+        string calldata text
+    ) internal {
+        require(dilemmaFingerprint(text) == fingerprint, "Text does not match");
+        emit DilemmaPublished(session_id, dilemma, text);
     }
 
     /// @notice The three rows of one dilemma: the two sides as submitted, and

@@ -2,7 +2,7 @@
 pragma solidity ^0.8.24;
 
 import "./IBeTrueCoreAntiCollusion.sol";
-import {SESSION_DILEMMAS} from "./IBeTrueCore.sol";
+import {IBeTrueCore, SESSION_DILEMMAS} from "./IBeTrueCore.sol";
 
 /*
  * ═════════════════════════════════════════════════════════════════════════════
@@ -125,6 +125,17 @@ interface ININNullifierRegistry {
     ) external view returns (bool);
 }
 
+/// @notice The two reads Poll.sol makes of the core
+/// @dev A poll belongs to a session. It takes the session's number for its own
+///      and is held to the session's dilemmas, and it writes nothing back.
+interface ISessionSource {
+    function getSessionCount() external view returns (uint256);
+
+    function getSession(
+        uint256 session_id
+    ) external view returns (IBeTrueCore.Session memory);
+}
+
 /// @title Poll
 /// @notice BeTrueCore anti-collusion poll contract — L1 MVP stub
 /// @dev Implements IBeTrueCoreAntiCollusion
@@ -136,6 +147,11 @@ contract Poll is IBeTrueCoreAntiCollusion {
 
     /// @notice Connected ZK identity registry
     ININNullifierRegistry public immutable nullifierRegistry;
+
+    /// @notice The core whose sessions these polls belong to
+    /// @dev Fixed at deployment, with no setter. Whoever could repoint it could
+    ///      open a poll against sessions of another contract.
+    ISessionSource public immutable core;
 
     /// @notice Anti-collusion coordinator address
     /// @dev In production this is not a person and not a single key holder:
@@ -196,7 +212,9 @@ contract Poll is IBeTrueCoreAntiCollusion {
     ///      one act and cannot stand behind two different roles.
     address public deployer;
 
-    /// @notice Poll counter
+    /// @notice How many polls were opened
+    /// @dev Not the number of the last poll. A poll takes the number of its
+    ///      session, and a session may be finished without a poll.
     uint256 private pollCounter;
 
     /// @notice Poll configurations
@@ -257,6 +275,9 @@ contract Poll is IBeTrueCoreAntiCollusion {
     error NotJoined(uint256 poll_id);
     error MessageLimitReached(uint256 poll_id);
     error InvalidPollConfig();
+    error NoOpenSession();
+    error PollAlreadyOpened(uint256 poll_id);
+    error NotTheSessionDilemma(uint256 poll_id, uint256 dilemma);
     error ZKVerificationFailed();
 
     // ══════════════════════════════════════════════════════════════════════
@@ -265,11 +286,14 @@ contract Poll is IBeTrueCoreAntiCollusion {
 
     /// @param _nullifierRegistry Address of the deployed NINNullifierRegistry
     /// @param _coordinator       Anti-collusion coordinator address
-    constructor(address _nullifierRegistry, address _coordinator) {
+    /// @param _core              Address of the deployed BeTrueCoreCore
+    constructor(address _nullifierRegistry, address _coordinator, address _core) {
         require(_nullifierRegistry != address(0), "Registry: zero address");
         require(_coordinator       != address(0), "Coordinator: zero address");
+        require(_core              != address(0), "Core: zero address");
 
         nullifierRegistry = ININNullifierRegistry(_nullifierRegistry);
+        core              = ISessionSource(_core);
         coordinator       = _coordinator;
         deployer          = msg.sender;
     }
@@ -305,7 +329,10 @@ contract Poll is IBeTrueCoreAntiCollusion {
 
     /// @notice Open one poll for the three dilemmas of a session
     /// @dev Only coordinator can open polls.
-    ///      Each poll gets a unique ID and a fixed time window.
+    ///      The session comes first: openSession in the core, then this. The
+    ///      poll takes the number of that session, so one number stands for
+    ///      both here, in the registry and in the circuit, and a session has at
+    ///      most one poll. Its time window is fixed.
     ///      Coordinator's public key is stored for participant encryption.
     function openPoll(PollConfig calldata config)
         external
@@ -314,8 +341,6 @@ contract Poll is IBeTrueCoreAntiCollusion {
         returns (uint256 poll_id)
     {
         // All three or none: a poll missing one dilemma is not the session's.
-        // Nothing here compares them with the hashes the core opened the
-        // session with; that gap is named in docs/AUTHORITY_CHAIN.md, §13.
         for (uint256 d = 0; d < SESSION_DILEMMAS; d++) {
             if (config.dilemma_hashes[d] == bytes32(0)) revert InvalidPollConfig();
         }
@@ -335,8 +360,29 @@ contract Poll is IBeTrueCoreAntiCollusion {
         // twenty and are counted by the application.
         if (config.max_messages > MAX_SESSION_ACTIONS) revert InvalidPollConfig();
 
+        // The poll belongs to the session the core has open now. The core
+        // counts sessions from one and keeps one open at a time, so the last
+        // number is the one: a poll for a session already finished would
+        // collect ballots nobody will count.
+        poll_id = core.getSessionCount();
+        IBeTrueCore.Session memory session = core.getSession(poll_id);
+        if (session.start_time == 0 || session.finalized) revert NoOpenSession();
+
+        // PENDING is the zero value and is never written, so any other state
+        // means this session already has its poll.
+        if (pollStates[poll_id] != PollState.PENDING) {
+            revert PollAlreadyOpened(poll_id);
+        }
+
+        // The same three dilemmas, in the same order. Without this the people
+        // could answer one question while the session records another.
+        for (uint256 d = 0; d < SESSION_DILEMMAS; d++) {
+            if (config.dilemma_hashes[d] != session.dilemma_hashes[d]) {
+                revert NotTheSessionDilemma(poll_id, d);
+            }
+        }
+
         pollCounter++;
-        poll_id = pollCounter;
 
         polls[poll_id]      = config;
         pollStates[poll_id] = PollState.ACTIVE;
