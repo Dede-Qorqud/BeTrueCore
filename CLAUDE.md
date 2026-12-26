@@ -55,7 +55,11 @@ test/             BeTrueCore.t.sol — 39 tests of mechanics
                   VerifierRegistry.t.sol — 9 tests of the voting verifier
                   ThreeDilemmas.t.sol — 14 tests of a session of three
                   dilemmas and of the one ballot that answers them
+                  DilemmaText.t.sol — 11 tests of the text behind a
+                  fingerprint, of the poll that asks the session's own
+                  questions, and of what a cell's record says about itself
                   RegistrationFixtures.sol — two real proofs, no tests of its own
+                  DilemmaTexts.sol — the texts sessions are opened with, no tests
                   CompositionTreeStub.sol — a stand-in for the tree, no tests
                   PoseidonT3Bytecode.sol — circomlib's Poseidon, no tests
 docs/             ARCHITECTURE_FOUNDATION, AUTHORITY_CHAIN, MAPPING_MODEL,
@@ -67,7 +71,7 @@ docs/             ARCHITECTURE_FOUNDATION, AUTHORITY_CHAIN, MAPPING_MODEL,
 ## 2. Build and test
 
 ```bash
-forge test            # src/ + test/ — 214 tests, all passing
+forge test            # src/ + test/ — 225 tests, all passing
 forge build           # src/ only
 FOUNDRY_PROFILE=contracts forge build    # contracts/ — separate profile
 ```
@@ -148,6 +152,18 @@ silence included, and a later one replaces it whole. Nothing outside the
 ciphertext may say which dilemma a message was sent for: that would show which
 one was passed over. A participant has at most twenty actions in a session over
 all seven steps; `Poll` sees the ballots alone and refuses a poll allowing more.
+
+**A result does not stand without its questions.** A dilemma is hashed one way,
+by `dilemmaFingerprint` in `src/IBeTrueCore.sol`, over the question, both
+options and a random line. `finalizeSession` takes the three texts, refuses the
+result if one does not match (`"Text does not match"`) and publishes them. No
+text goes into any event or argument before that call: while a session runs a
+stranger sees fingerprints alone. `openPoll` refuses dilemmas that are not the
+session's and gives the poll the session's number.
+
+**A cell's record names its side and its source.** `CellTriggered` says Option A
+or Option B, which version of the map was in force, and that the score is agent
+testimony. The type has no value for silence, and none is to be added.
 
 **The Panorama accounts for the whole roster.** One head for the session, and
 for each dilemma three rows — Option A, Option B, silence — whose sum is that
