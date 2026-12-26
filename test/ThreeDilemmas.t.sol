@@ -421,8 +421,6 @@ contract ThreeDilemmasTest is Test, RegistrationFixtures, DilemmaTexts {
         internal returns (IBeTrueCoreAntiCollusion.PollConfig memory c)
     {
         c.dilemma_hashes = _dilemmas();
-        c.start_time     = block.timestamp;
-        c.end_time       = block.timestamp + DURATION;
         c.max_messages   = max_messages;
     }
 
