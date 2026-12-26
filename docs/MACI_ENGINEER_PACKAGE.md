@@ -37,10 +37,13 @@ BeTrueCore L1 Layer
 │   ├── RegistrationVerifier.sol — verifies the registration circuit's proofs on-chain, 1 public signal [written 25.11.2026]
 │   ├── ExitProofVerifier.sol   — verifies the exit circuit's proofs on-chain, 4 public signals
 │                                 [written 24.12.2026; the circuit is not reviewed]
+│   ├── BallotProofVerifier.sol — verifies the ballot circuit's proofs on-chain, 4 public signals
+│                                 [written 26.12.2026; the circuit is not reviewed]
 │   └── ExitRight.sol           — what a proof of the right to leave is held against,
 │                                 stands between the core and ExitProofVerifier.sol [written]
 ├── Lit Protocol MPC            — threshold key management for coordinator [Phase 2]
-├── ZK Nullifier Registry       — prevents double-voting across sessions
+├── ZK Nullifier Registry       — one entry per secret per session, and the only list
+│                                 of spent labels
 │                                 (contracts/NINNullifierRegistry.sol) [written]
 └── CompositionTree.sol         — the community's composition, built on-chain from
                                   the core's queue; a session snapshots its root
@@ -72,13 +75,27 @@ uint256 poll_id = openPoll(config); // poll_id == session_id
 ### Phase 2: Choice Submission (during time window)
 
 ```
-Participant → submitChoice(session_id, encrypted_choice, zk_nullifier)
+Participant → Poll.joinPoll(poll_id, nullifier, entry proof)        once
                 ↓
-         MessageProcessor
+Participant → Poll.publishMessage(poll_id, message, proven ballot)  each ballot
                 ↓
-         Encrypted message stored in message tree
+         event MessagePublished: ciphertext, ephemeral key, seat_seal
          (choice hidden until coordinator processes)
+                ↓ after the time lock
+         MessageProcessor
 ```
+
+**One door.** Decided 26 December 2026. `submitChoice` in the core is gone, and
+with it the core's own list of spent labels. It checked nothing, and nobody
+compared the two lists, so one person could send a ballot through each.
+
+**What the application does for each ballot.** It counts its own ballots, from
+one. It draws a fresh random `seal_blinding` and puts it inside the ciphertext.
+It asks `Poll.ballotHash(poll_id, number, message)` and proves the answer with
+`circuits/NINBallotProof.circom`. It waits for one ballot to be taken before it
+sends the next, because the numbers have to follow. And when `joinPoll` is
+refused with `NullifierAlreadyUsed`, it goes on to the ballot: somebody carried
+the entry, and the participant is in.
 
 **Key rotation flow:**
 ```
@@ -363,6 +380,69 @@ Done means:
 - [x] The registration proof of the same person is refused — `test/ExitProof.t.sol`
 - [ ] The circuit is read by somebody who did not write it
 
+### Ballot Circuit — whose ballot this is [WRITTEN 26.12.2026, NOT REVIEWED]
+
+`circuits/NINBallotProof.circom`, with `contracts/BallotProofVerifier.sol`
+exported from it. `publishMessage` in `src/Poll.sol` checks a proof of it for
+every ballot. Nobody but its author has read it. Until somebody else has, a seat
+in a session is not proven to be safe.
+
+What it is for. The proof of entry names no sender, so whoever copies it can
+send it first. Until 26 December 2026 that took the seat, because the right to
+publish went to the sending address. Now no address is recorded, and a ballot is
+taken only from whoever knows the secret behind the label.
+
+Inputs (private):
+
+nin_preimage, registration_salt, identity_secret — as at registration
+seal_blinding — random, full width, drawn anew for this ballot
+
+Outputs (public), in this order:
+
+nullifier, seat_seal
+
+Inputs (public), declared in this order:
+
+external_nullifier (the session number)
+ballot_hash (what `Poll.ballotHash` returns: the chain, the poll, the session, the number of the ballot and the whole message)
+
+Constraints:
+1. nullifier = Poseidon(identity_secret, external_nullifier), the same as at entry
+2. leaf = Poseidon(Poseidon(nin_preimage, registration_salt), identity_secret), the same as at registration, and private
+3. seat_seal = Poseidon(leaf, external_nullifier, seal_blinding)
+4. ballot_hash enters a constraint of its own, a square is enough
+
+Public signal order: [0] nullifier, [1] seat_seal, [2] external_nullifier,
+[3] ballot_hash.
+
+What it does NOT prove, and must not be described as proving: who the person is
+or that they were not leaned on; that the label entered, which the registry
+answers; that the leaf is in the tree, which the state transition circuit has to
+find; that the ballot is well formed or will be counted.
+
+What must not be built into it:
+
+- No sender address. The sender is to be taken out of view one day.
+- No new label of uniqueness. The label is the one entry already published.
+- No sign of whether the ballot is valid. A coercer who could see which ballots
+  count would know whether he was obeyed.
+
+**What the state transition circuit owes to it.** Four things, and none of them
+is about the registry. It reads the ballots in the order of `MessagePublished`,
+from this one log. It takes `seal_blinding` out of the ciphertext and checks
+that seat_seal = Poseidon(leaf, session, seal_blinding) for the leaf it applies
+the ballot to, before any test of validity, and a ballot whose seal does not
+open to that leaf counts for nothing. It carries three answers per leaf. And it
+publishes nothing about which ballots were set aside.
+
+Done means:
+
+- [x] The circuit compiles under `--inspect` with no CA01 warning, and its constraint count is recorded in `circuits/COMPILE.md` — 26.12.2026, 2,157 constraints
+- [x] The label and the leaf equal those of the entry and the registration circuits — 26.12.2026, `circuits/COMPILE.md` Step 2d and `test/BallotProof.t.sol`
+- [x] A copied entry gives the copier no ballot and costs the participant none — `test/BallotProof.t.sol`
+- [x] A copied, repeated or changed ballot is refused, one test for each case — `test/BallotProof.t.sol`
+- [ ] The circuit is read by somebody who did not write it
+
 ### Tally Proof Circuit (Groth16)
 ```
 Proves: the published tally correctly aggregates all final choices
@@ -393,7 +473,8 @@ one constraint, binding each message to the index it claims before any
 invalidity test runs. BeTrueCore does not inherit that fix: the MACI repository
 was archived on 19.08.2026 and this project builds its own circuits on the same
 pattern. Whoever writes the message-processing circuit must carry the
-constraint, and a reviewer must look for it by name. Censorship of a response
+constraint, and a reviewer must look for it by name. What it binds by is the
+seal: see the Ballot Circuit above. Censorship of a response
 by the coordinator defeats completeness of the set, which is the property this
 protocol exists to defend.
 
@@ -480,13 +561,13 @@ const voteOptionTreeDepth = 2;
 
 - [ ] Deploy the anti-collusion contracts: `src/Poll.sol`, then `src/MessageProcessor.sol` once its transition verifier exists, and `Tally.sol` once it is written. There are no factories here and the three names this line used to carry were a leftover from MACI's own layout: Poll holds every poll in one contract, and MessageProcessor keeps one state per session in one contract. MessageProcessor takes the Poseidon below, the core, its transition verifier and the coordinator, all at deployment and none of them with a setter, so it is deployed after the core and after that verifier
 - [ ] Configure Lit Protocol MPC for coordinator key
-- [ ] Deploy ZK verifier contracts (Groth16) — there are three, and they are not interchangeable: `contracts/Verifier.sol` for the voting circuit, three public signals, `contracts/RegistrationVerifier.sol` for the registration circuit, one, and `contracts/ExitProofVerifier.sol` for the exit circuit, four. See `circuits/COMPILE.md`, Steps 4, 4b and 4c
+- [ ] Deploy ZK verifier contracts (Groth16) — there are four, and they are not interchangeable: `contracts/Verifier.sol` for the voting circuit, three public signals, `contracts/RegistrationVerifier.sol` for the registration circuit, one, `contracts/ExitProofVerifier.sol` for the exit circuit, four, and `contracts/BallotProofVerifier.sol` for the ballot circuit, four as well, so those two are told apart by name and not by shape. See `circuits/COMPILE.md`, Steps 4, 4b, 4c and 4d
 - [ ] Deploy BeTrueCoreCore with the coordinator address and the address of `contracts/RegistrationVerifier.sol` — the verifier is a constructor argument with no setter behind it, so it is deployed first and cannot be changed afterwards; a zero address is refused at deployment rather than at the first registration
 - [ ] Deploy circomlib's two-input Poseidon from its generated bytecode — the tree below hashes with it, and it must be the same Poseidon the circuits use. The recipe is in `test/PoseidonT3Bytecode.sol`
 - [ ] Deploy `contracts/CompositionTree.sol` with that hasher and with BeTrueCoreCore as its registrar — the core's address is a constructor argument, so the core is deployed first and this order cannot be reversed
 - [ ] Wire the tree into the core (setCompositionTree). It can be set ONCE and is refused unless the tree names this core as registrar, so a mistyped address cannot be wired. Until it is set, openSession reverts: a deployment that forgets this step cannot quietly run a session against an empty root. What the check cannot establish is that the tree offered is the community's own rather than an empty one built to pass it — the published address is what a reader checks, and this step belongs to the same continuous run as the deployments above
 - [ ] Deploy NINNullifierRegistry with the verifier address and the address of BeTrueCoreCore. IT TAKES NO ROOT and holds none: it asks the session which root that session opened with. The core must therefore already exist, which is why this step moved below the three above it. Both addresses are refused as zero at deployment rather than at the first entry
-- [ ] Deploy Poll.sol with three addresses: the registry, the coordinator and BeTrueCoreCore. The core is a constructor argument with no setter behind it, because a poll belongs to a session of that core and to no other
+- [ ] Deploy Poll.sol with four addresses: the registry, the coordinator, BeTrueCoreCore and `contracts/BallotProofVerifier.sol`, which is therefore deployed before it. An address with no code is refused, and the exit verifier put there by mistake refuses every ballot. The core is a constructor argument with no setter behind it, because a poll belongs to a session of that core and to no other
 - [ ] Point the registry at Poll.sol (setPoll) — until this is done, verifyAndRegister reverts with OnlyPoll and nobody can enter a session
 - [ ] THERE IS NO STEP FOR WRITING A ROOT, and no function to call: `updateMerkleRoot` was removed on 28 November 2026 together with the root it wrote. Nothing has to be done after a registration batch for proofs to keep verifying, and REGISTRATION IS NOT FROZEN for the duration of a session — asking stays open and the request waits in the queue, the tree is written once the session has been finalized and credited, and a proof built at the start of a session is as good at its end
 - [ ] Carry the rule through to the participant, at both ends, which is a different thing from the freeze that used to be here: someone who registers while a session is open is registered at once and joins from the next session, and someone who asks to leave stays a participant of this session and leaves from the next one. The application tells them so at the moment of asking — both are confirmed when the current session ends. This is not a limitation of the chain but the shape of the architecture: the roster is fixed when a session opens (`src/IBeTrueCore.sol`, Session) because a set must be closed before mutual observation begins. Do not let a late registrant be counted into a session whose roster was already taken, and do not drop a leaver from the roster of a session that is still owed its credit
@@ -506,6 +587,6 @@ const voteOptionTreeDepth = 2;
 
 2. **ZK proof generation time:** Tally proof generation takes 2–10 minutes depending on session size. Plan coordinator infrastructure accordingly.
 
-3. **Gas costs:** Each message costs ~50k gas on L2. For 100 participants × 3 choice changes = 15M gas per session. Optimism L2 makes this feasible.
+3. **Gas costs:** A ballot takes about 256,000 gas and the first one of a participant about 302,000, measured in the test suite on 26 December 2026 with a ciphertext of four bytes. A real ciphertext adds to that. Checking the proof is most of it. The figure here was ~50k before ballots were proved, and that was an estimate. For 100 participants with three ballots each it comes to about 80M gas a session. The cost of publishing the call data on L2 is not in these figures.
 
 4. **Nullifier storage:** ZK nullifiers accumulate over time. Plan for nullifier registry pruning strategy after MVP phase.

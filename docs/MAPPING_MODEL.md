@@ -63,8 +63,8 @@ anywhere, and the architecture does not claim it.
 | Data | Direction | Format | Guarantee |
 |------|-----------|--------|-----------|
 | ZK identity proof | L1 → L2 | bytes (SNARK) | Valid registration |
-| ZK nullifier | L1 → L2 | bytes32 | No double-vote |
-| Encrypted choice | L1 → L2 | bytes (anti-collusion protocol) | Receipt-free inside the protocol perimeter |
+| ZK nullifier | within L1 | bytes32 | One entry per secret per session. Kept in one list, the registry's |
+| Encrypted ballot | within L1 | bytes (anti-collusion protocol), with a proof of whose it is and a seal over the leaf | Receipt-free inside the protocol perimeter. The core takes no ballot: `src/Poll.sol` is the one door |
 | ZK correctness proof | L1 → L2 | bytes (SNARK) | Coordinator result valid |
 
 **What does NOT cross:** Plaintext choice, participant address, intermediate choices.  
@@ -254,7 +254,6 @@ Events logged, in the form they take after the public-surface audit of
 | Event | Carries |
 |-------|---------|
 | `RegistryGrew` | running count of registered participants |
-| `ChoiceRecorded` | session id only |
 | `ParticipationApplied` | session id, number of records applied |
 | `SessionOpened` | session id, the hash of each of the three dilemmas, the window, the composition root |
 | `DilemmaPublished` | session id, dilemma, the text: the question, both options and the random line, byte for byte as they were hashed. Emitted with the result and never before it |
@@ -265,7 +264,7 @@ Events logged, in the form they take after the public-surface audit of
 | `ReportEntriesRejected` | session id, dilemma; per side, how many cell coordinates and how many scores were refused before aggregation. Emitted on every computation, including when both counts are zero, so a dilemma where nothing was refused says so |
 | `VWUUpdated` | running count of updates — no address, no value |
 | `StatusAdvanced` | status level and how many participants hold it |
-| `PollOpened`, `ParticipantJoined`, `MessagePublished`, `PollFinalized` | poll id, session-bound nullifier, encrypted payloads, aggregated totals |
+| `PollOpened`, `ParticipantJoined`, `MessagePublished`, `PollFinalized` | poll id, session-bound nullifier at entry, encrypted payloads each with a seal over the leaf it belongs to, aggregated totals. The record of a ballot does not carry the nullifier. The call that sent it does |
 
 **Legal status of what is archived.** Most of these events carry nothing bound to a participant: session ids, matrix cells, Ematch scores, verdicts, aggregated results. Five need care. `DilemmaPublished` carries text written by a participant. It names no author, but whatever the text says about anyone stays in the log, and no contract can judge that; the check belongs to the application, before the text enters the agenda. `ParticipantJoined` carries a session-bound nullifier — it names nobody, but within one session it distinguishes one participant from the rest, and that is what a pseudonym does; under EU data protection law a pseudonym is an identifier, not the absence of one. `RegistryGrew` and `StatusAdvanced` carry counts over the community, and the assessment once deferred was made by the lens B4 audit of 14.10.2026: each is published on every event that moves it, so what the log holds is a numbered notice rather than an aggregate — consecutive values differ by one participant, and the transaction that caused the move stands beside them. `SessionFinalized` is the widest of the five, and its width is a decision rather than a leak: six values go out for each of the three dilemmas, and the roster total the Panorama shows at its head is the sum of the three, by people and by weight alike, so the chain stores six values per dilemma and no seventh; and because silence covers those who did not take part at all as well as those who chose nothing, the three rows account for the whole roster exactly. So the three-way split of a session is not something an arithmetician reconstructs; it is something the protocol states. Note what the event does not carry: which side was the majority. The chain records OPTION_A and OPTION_B, never which of them was larger, and reading the numbers is what makes one of them the majority — so a verdict can never have been issued on the strength of that. What is protected is not the figures but which participant stands behind which value, and that is the work of L0 and L1. The weight sums carry further than the counts, because weight is individual and changes slowly: in a small and stable community a sum over a series of sessions is a narrower fact than a count, and that series is the part not yet assessed.
 
