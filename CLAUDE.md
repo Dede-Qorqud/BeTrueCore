@@ -46,7 +46,7 @@ test/             BeTrueCore.t.sol — 37 tests of mechanics
                   a real Poseidon
                   MessageProcessor.t.sol — 34 tests of the session state tree,
                   against a real Poseidon
-                  ParticipantExit.t.sol — 28 tests of the way out
+                  ParticipantExit.t.sol — 32 tests of the way out
                   ExitRight.t.sol — 12 tests of what an exit proof is held
                   against, with a stand-in for the verifier
                   ExitProof.t.sol — 9 tests of a real exit proof, all the way
@@ -79,7 +79,7 @@ docs/             ARCHITECTURE_FOUNDATION, AUTHORITY_CHAIN, MAPPING_MODEL,
 ## 2. Build and test
 
 ```bash
-forge test            # src/ + test/ — 252 tests, all passing
+forge test            # src/ + test/ — 256 tests, all passing
 forge build           # src/ only
 FOUNDRY_PROFILE=contracts forge build    # contracts/ — separate profile
 ```
@@ -206,12 +206,15 @@ role to a mistyped address with no way back.
 
 **The coordinator decides when, never who.** `commitRegistrationsToTree`
 takes no list of commitments: the leaves come from the core's own queue, from
-the front, in registration order, and `max_leaves` bounds a batch without
+the front, in registration order, and `max_items` bounds a batch without
 choosing its members. A parameter naming which entries go in would hand the
 role the composition of the community — the one power this architecture says
 it does not hold. The restriction to the coordinator is there for the entrant
 and not for authority: open to everyone, the queue would be emptied after every
-single registration and each batch would show one person entering alone.
+single registration and each batch would show one person entering alone. For
+whoever leaves, the when has an end: `openSession` refuses while an exit is
+waiting (`"An exit is waiting"`). Do not extend that to entries. Anybody can
+register, so a stranger could then stop the community by registering.
 
 **A new public value is recorded when it is added.** No public field, event or
 getter goes in without a line in `CHANGELOG_VALUES.md` saying what it discloses

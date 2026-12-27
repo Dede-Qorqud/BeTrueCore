@@ -97,7 +97,8 @@ so a copied entry takes the seat. Both were closed in the repository on 26
 December 2026 and stand open on the network until the next deployment. Nor does
 the core on the network know its community: it has no name and no fingerprint,
 and it opened its session over one place. Since 27 December 2026 the code in the
-repository opens none over fewer than five.
+repository opens none over fewer than five. Nor does it open one while somebody
+who asked to leave is still in the tree, and the core on the network does.
 
 ### Checking it without trusting this file
 
