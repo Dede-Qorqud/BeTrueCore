@@ -60,7 +60,11 @@ test/             BeTrueCore.t.sol — 37 tests of mechanics
                   DilemmaText.t.sol — 13 tests of the text behind a
                   fingerprint, of the poll that asks the session's own
                   questions, and of what a cell's record says about itself
+                  CommunityCreation.t.sol — 11 tests of the five places a
+                  session needs and of the community's fingerprint
                   RegistrationFixtures.sol — two real proofs, no tests of its own
+                  CommunityFixtures.sol — a name and made-up members to fill
+                  the five places with, no tests
                   DilemmaTexts.sol — the texts sessions are opened with, no tests
                   CompositionTreeStub.sol — a stand-in for the tree, no tests
                   BallotVerifierStub.sol — a stand-in for the ballot verifier,
@@ -75,7 +79,7 @@ docs/             ARCHITECTURE_FOUNDATION, AUTHORITY_CHAIN, MAPPING_MODEL,
 ## 2. Build and test
 
 ```bash
-forge test            # src/ + test/ — 241 tests, all passing
+forge test            # src/ + test/ — 252 tests, all passing
 forge build           # src/ only
 FOUNDRY_PROFILE=contracts forge build    # contracts/ — separate profile
 ```
@@ -180,6 +184,20 @@ refuses sides that hold more than the roster (`"Sides exceed the roster"`,
 already credited (`"Already credited"`), because the same roster applied
 twice would move every balance in it again. All these checks are tested; do
 not relax any of them to make a fixture pass.
+
+**Five places before a session, and no other limit.** `openSession` refuses
+while the composition tree holds fewer than `COMMUNITY_THRESHOLD` places
+(`"Fewer than five places"`), at every opening. The number is one for all
+communities: do not turn it into an argument or give it a setter. It is a
+threshold of the community's existence. It is not a quorum, and the protocol
+sets no threshold of participation. It is not a limit on size, and none is to be
+added. No text may say that five places are five people.
+
+**A community has one fingerprint, for good.** One deployment of
+`BeTrueCoreCore` is one community. The name, the kind and the country go into
+the constructor, and `communityText` in `src/IBeTrueCore.sol` is the only place
+that says how the five lines are made up. A name is a label and is not checked
+for being taken: the address in the text tells communities of one name apart.
 
 **Roles change hands in two steps.** The holder nominates, the nominee accepts.
 `BeTrueCoreCore`, `Poll`, `EthicalMatrix`, `HarmonyAgent`, `VWUEngine` and
