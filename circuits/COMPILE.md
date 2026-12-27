@@ -832,6 +832,7 @@ cast send "$CORE_ADDRESS" "setCompositionTree(address)" "$TREE_ADDRESS" \
 # when a batch is written and never who is in it. The argument bounds the
 # size of a batch; 0 means everything waiting. A call per entrant would show
 # an observer one person entering alone, which is what batching is for.
+# No session opens until the tree holds five places.
 cast send "$CORE_ADDRESS" "commitRegistrationsToTree(uint256)" 0 \
   --rpc-url "$SEPOLIA_RPC_URL" --private-key "$COORDINATOR_KEY"
 ```
@@ -845,7 +846,7 @@ cast send "$CORE_ADDRESS" "commitRegistrationsToTree(uint256)" 0 \
 | `nin_preimage` | private — citizen only | device only, never transmitted |
 | `registration_salt` | private — citizen only | wallet / local storage |
 | `identity_secret` | private — citizen only | wallet / local storage |
-| `identity_commitment` | public | a leaf of the composition tree, built on-chain by `contracts/CompositionTree.sol` from the core's queue. Public because it arrives as an argument of `register`, so it is seen in the mempool and kept in the chain's history; the same value for one person in every community, which is what the per-community tag of preprint [14] §5.5 exists to replace |
+| `identity_commitment` | public | a leaf of the composition tree, built on-chain by `contracts/CompositionTree.sol` from the core's queue. Public because it arrives as an argument of `register`, so it is seen in the mempool and kept in the chain's history; a different value in each community, as long as the client draws a new salt and a new secret for each, as preprint [14] §5.5 asks. No circuit checks that it did |
 | `nullifier` | public | `nullifiers[sessionId]` in registry, and an argument of every ballot |
 | `seal_blinding` | private, inside the encrypted ballot | nowhere: drawn anew for each ballot |
 | `seat_seal` | public | an argument of the ballot and a field of `MessagePublished`: the leaf, hidden |
