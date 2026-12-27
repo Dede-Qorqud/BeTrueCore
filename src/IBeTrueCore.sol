@@ -530,7 +530,8 @@ interface IBeTrueCore {
     ///      participants and the sum of their weight are written into the
     ///      Session record here and never again. Registrations that arrive
     ///      while the session is open take effect from the next one.
-    ///      Refused while the tree holds fewer than COMMUNITY_THRESHOLD places.
+    ///      Refused while the tree holds fewer than COMMUNITY_THRESHOLD places,
+    ///      and while anyone who asked to leave is not yet out of the tree.
     ///      Keep the texts. finalizeSession asks for them, and a session whose
     ///      text is lost can never be finished.
     /// @param dilemma_hashes dilemmaFingerprint of each text, in agenda order

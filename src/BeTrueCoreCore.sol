@@ -204,6 +204,13 @@ contract BeTrueCoreCore is IBeTrueCore {
     /// @notice Which places of the queue are exits; every other place is an entry
     mapping(uint256 => bool) private queueIsExit;
 
+    /// @notice How many exits are in the queue and not yet in the tree
+    /// @dev One more with every requestExit, one less with every leaf zeroed.
+    ///      openSession refuses while it is above zero. Counted rather than
+    ///      looked for, because a search would cost more the longer the queue
+    ///      is, and anybody can make the queue longer by registering.
+    uint256 private exitsWaiting;
+
     /// @notice Where a commitment sits in the tree, plus one. Zero while it is
     ///         not in the tree.
     /// @dev Set when the commitment is written in and never cleared: a place
@@ -590,7 +597,8 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      it only queues. The leaf is zeroed when the coordinator next writes
     ///      the queue into the tree, and that cannot happen while a session is
     ///      open. The person stays in the session that is open when they ask
-    ///      and is out from the next one.
+    ///      and is out from the next one: openSession refuses to open while an
+    ///      exit is waiting, so the next session cannot begin with them in it.
     ///
     ///      Only a person already in the tree can ask. That keeps an exit from
     ///      depending on an entry that has not been written yet.
@@ -608,6 +616,7 @@ contract BeTrueCoreCore is IBeTrueCore {
         );
 
         exitQueued[commitment] = true;
+        exitsWaiting++;
 
         queueIsExit[registeredCommitments.length] = true;
         registeredCommitments.push(commitment);
@@ -637,6 +646,9 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      exits are chosen by the caller. The places are taken from the front
     ///      of the queue in the order they were asked for. max_items bounds how
     ///      many go in at once and cannot choose which.
+    ///
+    ///      And the WHEN has an end for whoever leaves: the next session does
+    ///      not open until their exit is written. An entry has no such end.
     ///
     ///      Why the role holds even that much. Not for authority: for the
     ///      person entering and the person leaving. The tree is written on a
@@ -756,6 +768,7 @@ contract BeTrueCoreCore is IBeTrueCore {
         uint256 weight = participants[commitment].vwu;
 
         exited[commitment] = true;
+        exitsWaiting--;
         participants[commitment].vwu = 0;
 
         participantCount--;
@@ -1062,6 +1075,16 @@ contract BeTrueCoreCore is IBeTrueCore {
         // cost: a session the coordinator leaves unfinished holds back every
         // session after it, and this contract has no way to cancel one.
         require(!_sessionInProgress(), "Previous session not finished");
+
+        // Whoever asked to leave is out from this session on, and until 27
+        // December 2026 that rested on the coordinator writing the queue
+        // before opening. Unwritten, an exit left its owner in the roster of
+        // one session after another, counted as silent. The cost: a request
+        // that arrives just before the opening holds it back until the queue
+        // is written, and one person can do that once. An entry that waits
+        // holds nothing back. Anybody can register, so if it did, a stranger
+        // could stop the community.
+        require(exitsWaiting == 0, "An exit is waiting");
 
         // Asked at every opening. People leave between sessions and nobody can
         // stop them, so a community may fall below the threshold. It then waits
