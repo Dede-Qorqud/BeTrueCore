@@ -144,6 +144,19 @@ not an assertion that enough people took part. A relying party that needs a
 threshold applies its own to those figures; the protocol supplies the figures
 and takes no view.
 
+There is one threshold, and it is of another kind. It concerns the existence of
+a community and not the turnout in a session. `openSession` refuses while the
+composition tree holds fewer than five places, because a community founded by
+one person would rest on that person's will. The number is the same for every
+community and nobody sets it. It is asked at every opening, so a community that
+falls below five waits, with its archive whole, until somebody joins. Once a
+session is open, all five may stay silent and the result is valid.
+
+Five places do not prove five people. One person with five secrets fills them
+alone, and nothing on the chain tells the difference. What stands behind each
+place is the number checked in the application, and that guarantee is
+organisational.
+
 This proof has three properties the PDF-based approval lacks:
 
 **1. Verifiability at the moment of transaction.**
@@ -333,14 +346,14 @@ whether the process was clean.
 - VWU engine: `src/VWUEngine.sol` — v0.8
 - Ethical matrix: `src/EthicalMatrix.sol`
 - Harmony orchestrator: `src/HarmonyAgent.sol`
-- Foundry unit tests: `test/BeTrueCore.t.sol`, `test/Assertions.t.sol`, `test/CompositionTree.t.sol`, `test/MessageProcessor.t.sol`, `test/ParticipantExit.t.sol`, `test/ExitRight.t.sol`, `test/ExitProof.t.sol`, `test/RegistrationProof.t.sol`, `test/VerifierRegistry.t.sol`
+- Foundry unit tests: `test/BeTrueCore.t.sol`, `test/Assertions.t.sol`, `test/CommunityCreation.t.sol`, `test/CompositionTree.t.sol`, `test/MessageProcessor.t.sol`, `test/ParticipantExit.t.sol`, `test/ExitRight.t.sol`, `test/ExitProof.t.sol`, `test/RegistrationProof.t.sol`, `test/VerifierRegistry.t.sol`
 - L5 implementation specification: `docs/L5_MANAGED_AGENTS.md`
 - On a network since 8.12.2026: ten of the contracts above are deployed to OP Sepolia, chain id 11155420. The addresses, what the run established on the chain itself and what it leaves open are in `DEPLOYMENTS.md`. The installation is a demonstration and not a community's
   
 **What the ZK-Beschluss provides to an M-Trust-compatible system:**
 
 A machine-readable, on-chain verifiable record that:
-- The participants were verified individuals, drawn from a roster fixed before the session opened (L0). No threshold of participation is asserted, because the protocol sets none and checks none — see §5. A relying party that needs a threshold applies its own to the published figures
+- The participants were verified individuals, drawn from a roster fixed before the session opened (L0). No threshold of participation is asserted, because the protocol sets none and checks none. The five places a session needs in order to open are a threshold of the community's existence, and they prove no number of people. Both are in §5. A relying party that needs a threshold applies its own to the published figures
 - A specific decision was reached under defined parameters (L1)
 - No individual choice is disclosed by the published record; the fact that an
   address submitted a transaction is not concealed by the protocol (see §11)
