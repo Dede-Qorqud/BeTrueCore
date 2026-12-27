@@ -16,6 +16,7 @@ import "../contracts/BallotProofVerifier.sol";
 import "../contracts/ExitProofVerifier.sol";
 import "./CompositionTreeStub.sol";
 import "./DilemmaTexts.sol";
+import "./CommunityFixtures.sol";
 
 /// @title BallotProof
 /// @notice A seat in a session cannot be taken by somebody else
@@ -38,7 +39,7 @@ import "./DilemmaTexts.sol";
 /// RegistrationFixtures.sol. The proofs were made for the values the first test
 /// below checks. A change to the circuit, a new ceremony or a change to any of
 /// those values needs new proofs. Do not edit the numbers by hand.
-contract BallotProofTest is Test, DilemmaTexts {
+contract BallotProofTest is Test, DilemmaTexts, CommunityFixtures {
 
     /// @dev The poll has to stand where the proofs say it stands, so it comes
     ///      from an address that creates nothing else. Its own address then
@@ -73,16 +74,28 @@ contract BallotProofTest is Test, DilemmaTexts {
     function setUp() public {
         EthicalMatrix matrix  = new EthicalMatrix();
         HarmonyAgent  harmony = new HarmonyAgent(address(matrix));
+        VWUEngine     engine  = new VWUEngine(coordinator);
         core = new BeTrueCoreCore(
             coordinator,
             address(matrix),
             address(harmony),
-            address(new VWUEngine(coordinator)),
-            address(new RegistrationVerifier())
+            address(engine),
+            address(new RegistrationVerifier()),
+            COMMUNITY_NAME,
+            CommunityKind.PUBLIC,
+            COMMUNITY_COUNTRY
         );
+        engine.setCoordinator(address(core));
         CompositionTreeStub tree = new CompositionTreeStub(address(core), ENTRY_ROOT);
         vm.prank(coordinator);
         core.setCompositionTree(address(tree));
+
+        // Five places, or no session opens. The stand-in tree is then given
+        // back the root the entry proof was made against.
+        _neighboursRegister(core, 5);
+        vm.prank(coordinator);
+        core.commitRegistrationsToTree(0);
+        tree.setRoot(ENTRY_ROOT);
 
         registry       = new NINNullifierRegistry(address(new Groth16Verifier()), address(core));
         ballotVerifier = new BallotProofVerifier();

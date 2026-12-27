@@ -9,6 +9,7 @@ import "../src/HarmonyAgent.sol";
 import "../src/VWUEngine.sol";
 import "../contracts/RegistrationVerifier.sol";
 import "./RegistrationFixtures.sol";
+import "./CommunityFixtures.sol";
 import "./DilemmaTexts.sol";
 import "./CompositionTreeStub.sol";
 
@@ -18,7 +19,9 @@ import "./CompositionTreeStub.sol";
 ///      BeTrueCore Developer Package v0.3
 ///      github.com/Dede-Qorqud/BeTrueCore
 
-contract BeTrueCoreTest is Test, RegistrationFixtures, DilemmaTexts {
+contract BeTrueCoreTest is
+    Test, RegistrationFixtures, CommunityFixtures, DilemmaTexts
+{
 
     // ─────────────────────────────────────────────────────────────
     // CONTRACTS
@@ -78,7 +81,10 @@ contract BeTrueCoreTest is Test, RegistrationFixtures, DilemmaTexts {
             address(matrix),
             address(harmony),
             address(vwuEngine),
-            address(registrationVerifier)
+            address(registrationVerifier),
+            COMMUNITY_NAME,
+            CommunityKind.PUBLIC,
+            COMMUNITY_COUNTRY
         );
 
         // The tree takes the core's address in its own constructor, so it
@@ -464,6 +470,8 @@ contract BeTrueCoreTest is Test, RegistrationFixtures, DilemmaTexts {
     }
 
     function test_Core_OpenSession() public {
+        _fivePlaces();
+
         // Opening a session is behind onlyCoordinator, and the coordinator is
         // the address passed to the constructor in setUp — not the deployer.
         vm.prank(coordinator);
@@ -477,6 +485,7 @@ contract BeTrueCoreTest is Test, RegistrationFixtures, DilemmaTexts {
     }
 
     function test_Core_SessionInactiveAfterTimeLock() public {
+        _fivePlaces();
         vm.prank(coordinator);
         uint256 session_id = core.openSession(_three("Test dilemma"), 3600);
 
@@ -511,8 +520,8 @@ contract BeTrueCoreTest is Test, RegistrationFixtures, DilemmaTexts {
         tally.zk_proof_hash = keccak256("valid_zk_proof");
     }
 
-    /// @dev Helper: over a roster of two participants, one on each side of the
-    ///      first dilemma and nobody on either side of the other two.
+    /// @dev Helper: over a roster of five, one on each side of the first
+    ///      dilemma and nobody on either side of the other two.
     function _panorama(uint256 base)
         internal pure returns (IBeTrueCore.SessionTally memory)
     {
@@ -572,16 +581,33 @@ contract BeTrueCoreTest is Test, RegistrationFixtures, DilemmaTexts {
         );
     }
 
-    /// @dev Helper: register two participants, write them into the tree, and
-    ///      open a session over them. A session's roster is what the tree
+    /// @dev Helper: five places filled and written into the tree, for a test
+    ///      that asks only for a session to open.
+    function _fivePlaces() internal {
+        _neighboursRegister(core, 5);
+        vm.prank(coordinator);
+        core.commitRegistrationsToTree(0);
+    }
+
+    /// @dev Everyone _sessionOverFive put in the tree.
+    function _five() internal pure returns (bytes32[] memory roster) {
+        roster = new bytes32[](5);
+        roster[0] = IDENTITY_1;
+        roster[1] = IDENTITY_2;
+        for (uint256 i = 0; i < 3; i++) roster[2 + i] = _neighbour(i);
+    }
+
+    /// @dev Helper: register two participants and three neighbours, write them
+    ///      into the tree, and open a session over them. A session's roster is what the tree
     ///      holds, so the queue is written in before it opens.
-    function _sessionOverTwo() internal returns (uint256 session_id) {
+    function _sessionOverFive() internal returns (uint256 session_id) {
         bytes memory zk_proof = _registrationProof1();
 
         vm.prank(participant);
         core.register(IDENTITY_1, zk_proof);
         vm.prank(participant2);
         core.register(IDENTITY_2, _registrationProof2());
+        _neighboursRegister(core, 3);
 
         vm.prank(coordinator);
         core.commitRegistrationsToTree(0);
@@ -591,6 +617,7 @@ contract BeTrueCoreTest is Test, RegistrationFixtures, DilemmaTexts {
     }
 
     function test_Core_VerdictIsUndeterminedBeforeFinalization() public {
+        _fivePlaces();
         vm.prank(coordinator);
         uint256 session_id = core.openSession(_three("Test dilemma"), 3600);
 
@@ -608,7 +635,7 @@ contract BeTrueCoreTest is Test, RegistrationFixtures, DilemmaTexts {
     }
 
     function test_Core_FinalizeSession() public {
-        uint256 session_id = _sessionOverTwo();
+        uint256 session_id = _sessionOverFive();
         uint256 base = vwuEngine.VWU_BASE();
 
         // Warp past time lock
@@ -647,7 +674,7 @@ contract BeTrueCoreTest is Test, RegistrationFixtures, DilemmaTexts {
     }
 
     function test_Core_PanoramaRowsAccountForTheRoster() public {
-        uint256 session_id = _sessionOverTwo();
+        uint256 session_id = _sessionOverFive();
         uint256 base = vwuEngine.VWU_BASE();
         vm.warp(block.timestamp + 3601);
 
@@ -662,19 +689,19 @@ contract BeTrueCoreTest is Test, RegistrationFixtures, DilemmaTexts {
             IBeTrueCore.DilemmaResult memory rows = result.dilemmas[d];
             assertEq(
                 rows.count_option_a + rows.count_option_b + rows.count_silent,
-                2,
+                5,
                 "The three counts must add up to the roster"
             );
             assertEq(
                 rows.total_weight_a + rows.total_weight_b + rows.total_weight_silent,
-                2 * base,
+                5 * base,
                 "The three sums must add up to the weight of the roster"
             );
         }
     }
 
     function test_Core_FinalizeBeforeTimeLockFails() public {
-        uint256 session_id = _sessionOverTwo();
+        uint256 session_id = _sessionOverFive();
         uint256 base = vwuEngine.VWU_BASE();
 
         vm.prank(coordinator);
@@ -687,6 +714,7 @@ contract BeTrueCoreTest is Test, RegistrationFixtures, DilemmaTexts {
 
         vm.prank(participant);
         core.register(IDENTITY_1, zk_proof);
+        _neighboursRegister(core, 4);
 
         vm.prank(coordinator);
         core.commitRegistrationsToTree(0);
@@ -700,10 +728,10 @@ contract BeTrueCoreTest is Test, RegistrationFixtures, DilemmaTexts {
         core.register(IDENTITY_2, _registrationProof2());
 
         IBeTrueCore.Session memory s = core.getSession(session_id);
-        assertEq(s.roster_count, 1, "The roster is taken at open and does not move");
+        assertEq(s.roster_count, 5, "The roster is taken at open and does not move");
         assertEq(
             s.roster_weight,
-            vwuEngine.VWU_BASE(),
+            5 * vwuEngine.VWU_BASE(),
             "The roster weight is taken at open and does not move"
         );
     }
@@ -713,6 +741,7 @@ contract BeTrueCoreTest is Test, RegistrationFixtures, DilemmaTexts {
 
         vm.prank(participant);
         core.register(IDENTITY_1, zk_proof);
+        _neighboursRegister(core, 4);
 
         vm.prank(coordinator);
         core.commitRegistrationsToTree(0);
@@ -721,21 +750,21 @@ contract BeTrueCoreTest is Test, RegistrationFixtures, DilemmaTexts {
         uint256 session_id = core.openSession(_three("Test dilemma"), 3600);
         vm.warp(block.timestamp + 3601);
 
-        // One participant in the roster, but the two sides hold two.
+        // Five in the roster, but the two sides hold six.
         uint256 base = vwuEngine.VWU_BASE();
 
         vm.prank(coordinator);
         vm.expectRevert("Sides exceed the roster");
-        _finalize(session_id, _panorama(base));
+        _finalize(session_id, _tally(5, base, 1, base));
     }
 
     function test_Core_ParticipationMustCoverTheRoster() public {
-        uint256 session_id = _sessionOverTwo();
+        uint256 session_id = _sessionOverFive();
         vm.warp(block.timestamp + 3601);
 
         uint256 base = vwuEngine.VWU_BASE();
 
-        // One chose, one stayed silent. Both are in the roster, so both carry
+        // One chose, four stayed silent. All are in the roster, so all carry
         // weight in the rows.
         IBeTrueCore.SessionTally memory result = _tally(1, base, 0, 0);
 
@@ -743,7 +772,7 @@ contract BeTrueCoreTest is Test, RegistrationFixtures, DilemmaTexts {
         _finalize(session_id, result);
 
         // A list covering only the one who chose must be refused: the silent
-        // participant is in the roster and gets a record like everyone else.
+        // participants are in the roster and get a record like everyone else.
         bytes32[] memory one_commitment = new bytes32[](1);
         int256[]  memory one_delta      = new int256[](1);
         one_commitment[0] = IDENTITY_1;
@@ -753,14 +782,11 @@ contract BeTrueCoreTest is Test, RegistrationFixtures, DilemmaTexts {
         vm.expectRevert("List does not cover the roster");
         core.applySessionParticipation(session_id, one_commitment, one_delta);
 
-        // The full roster passes — the silent participant with a delta of
+        // The full roster passes — the silent participants with a delta of
         // zero, because absence never reduces a rating.
-        bytes32[] memory all_commitments = new bytes32[](2);
-        int256[]  memory all_deltas      = new int256[](2);
-        all_commitments[0] = IDENTITY_1;
-        all_commitments[1] = IDENTITY_2;
-        all_deltas[0]      = 50;
-        all_deltas[1]      = 0;
+        bytes32[] memory all_commitments = _five();
+        int256[]  memory all_deltas      = new int256[](5);
+        all_deltas[0] = 50;
 
         vm.prank(coordinator);
         core.applySessionParticipation(session_id, all_commitments, all_deltas);
@@ -771,17 +797,15 @@ contract BeTrueCoreTest is Test, RegistrationFixtures, DilemmaTexts {
     /// could be handed in twice and every balance in it would move again.
     /// Remove the check and the second call below goes through.
     function test_Core_ASessionIsCreditedOnlyOnce() public {
-        uint256 session_id = _sessionOverTwo();
+        uint256 session_id = _sessionOverFive();
         uint256 base = vwuEngine.VWU_BASE();
         vm.warp(block.timestamp + 3601);
 
         vm.prank(coordinator);
         _finalize(session_id, _panorama(base));
 
-        bytes32[] memory roster = new bytes32[](2);
-        int256[]  memory deltas = new int256[](2);
-        roster[0] = IDENTITY_1;
-        roster[1] = IDENTITY_2;
+        bytes32[] memory roster = _five();
+        int256[]  memory deltas = new int256[](5);
         deltas[0] = 50;
         deltas[1] = 50;
 

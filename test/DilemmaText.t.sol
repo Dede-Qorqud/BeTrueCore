@@ -12,14 +12,16 @@ import "../src/Poll.sol";
 import "../contracts/RegistrationVerifier.sol";
 import "./CompositionTreeStub.sol";
 import "./DilemmaTexts.sol";
+import "./CommunityFixtures.sol";
 import "./BallotVerifierStub.sol";
 
 /// @title DilemmaTextTest
 /// @notice A dilemma is hashed one way, its text is published with the result,
 ///         a poll asks the session's own questions, and a cell's record says
 ///         where it came from
-/// @dev The roster here is empty. Nothing in this file is about who chose what.
-contract DilemmaTextTest is Test, DilemmaTexts {
+/// @dev The roster is five neighbours, the fewest a session opens over. Nothing
+///      in this file is about who chose what.
+contract DilemmaTextTest is Test, DilemmaTexts, CommunityFixtures {
 
     EthicalMatrix  public matrix;
     HarmonyAgent   public harmony;
@@ -58,7 +60,10 @@ contract DilemmaTextTest is Test, DilemmaTexts {
             address(matrix),
             address(harmony),
             address(engine),
-            address(new RegistrationVerifier())
+            address(new RegistrationVerifier()),
+            COMMUNITY_NAME,
+            CommunityKind.PUBLIC,
+            COMMUNITY_COUNTRY
         );
 
         matrix.setHarmonyAgent(address(harmony));
@@ -69,6 +74,9 @@ contract DilemmaTextTest is Test, DilemmaTexts {
         address tree = address(new CompositionTreeStub(address(core), 1234));
         vm.prank(coordinator);
         core.setCompositionTree(tree);
+        _neighboursRegister(core, 5);
+        vm.prank(coordinator);
+        core.commitRegistrationsToTree(0);
 
         // No entry is made here, so any address will do for the registry.
         poll = new Poll(
@@ -181,8 +189,10 @@ contract DilemmaTextTest is Test, DilemmaTexts {
         // number two all the same.
         uint256 silent = _open(texts);
         _finalize(silent, texts);
+        bytes32[] memory roster = new bytes32[](5);
+        for (uint256 i = 0; i < 5; i++) roster[i] = _neighbour(i);
         vm.prank(coordinator);
-        core.applySessionParticipation(silent, new bytes32[](0), new int256[](0));
+        core.applySessionParticipation(silent, roster, new int256[](5));
 
         uint256 session_id = _open(texts);
         assertEq(_openPoll(_fingerprintsOf(texts)), session_id);
