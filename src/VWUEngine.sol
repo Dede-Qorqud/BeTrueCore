@@ -61,12 +61,20 @@ pragma solidity ^0.8.24;
  *   2. Bounded accumulation           — VWU cannot exceed VWU_CAP
  *                                       preprint [11]: «boundedness is not a
  *                                       technical constraint but a normative one»
- *   3. Non-linear growth              — diminishing returns; instantaneous
- *                                       accumulation is architecturally impossible
+ *   3. Non-linear growth              — diminishing returns; the formula rules
+ *                                       out instantaneous accumulation
  *   4. Silence as sovereign decision  — absence does NOT reduce VWU and does
  *                                       NOT reduce the next session delta;
  *                                       the rating is frozen for that period
- *   5. Non-reproducibility            — behavioral trajectory cannot be fabricated at scale
+ *   5. Non-reproducibility            — under the formula, a behavioral trajectory
+ *                                       cannot be fabricated at scale
+ *
+ *   What enforces them. This contract holds the floor and the cap, and nothing
+ *   else on this list. The rest belongs to the formula, which runs before
+ *   updateVWU is called. Whatever delta the coordinator submits is applied and
+ *   cut to those two bounds, so one call can move a balance from the floor to
+ *   the cap. That stays so until each credit carries a proof. See the third
+ *   channel below.
  *
  * ─────────────────────────────────────────────────────────────────────────────
   * TRAJECTORY DISCLOSURE BOUNDARY (v0.6, revised v0.8):
