@@ -77,6 +77,11 @@ pragma solidity ^0.8.24;
  *   community that fell short of it would count as having failed. Size is
  *   published because it is a reading.
  *
+ *   The core opens no session while this tree holds fewer than five places.
+ *   That is no limit on size, and this contract knows nothing of it: it says
+ *   when there is a community to decide anything. Entries and exits are written
+ *   here all the same. Five places are not five people, see size().
+ *
  *   Three numbers in this project happen to share digits and mean different
  *   things. They are not to be read into one another:
  *     LEVELS = 20        — places in this tree
@@ -401,8 +406,10 @@ contract CompositionTree {
         return root;
     }
 
-    /// @notice How many people are in the community now.
-    /// @dev A reading, not a norm — see the header. Places written less places
+    /// @notice How many places of the community are taken now.
+    /// @dev One place is one registered secret. That it is also one person is
+    ///      checked in the application and nowhere on the chain.
+    ///      A reading, not a norm — see the header. Places written less places
     ///      zeroed, so a person who left is no longer counted, while the place
     ///      they held stays spent and nextIndex does not move back. It can
     ///      neither exceed nextIndex nor fall below zero: a place is zeroed
