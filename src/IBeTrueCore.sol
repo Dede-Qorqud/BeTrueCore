@@ -55,6 +55,84 @@ function dilemmaFingerprint(string memory text) pure returns (bytes32) {
     return sha256(bytes(text));
 }
 
+// How many places the composition tree must hold before a session opens. One
+// number for every community: it is not an argument, and nobody sets it.
+//
+// What it is for. A community founded by one person would rest on that person's
+// will. Below five places there is a name and a tree and nothing to decide
+// with. It is asked at every opening and not only at the first, so a community
+// that falls below five waits, with its archive whole, until somebody joins.
+//
+// What it is not. It is not a threshold of participation: a session of five
+// places in which nobody chose is a valid session. It is not a limit on size
+// either. And five places do not prove five people: one person with five
+// secrets fills them alone. The application checks the number at the gateway,
+// and that guarantee is organisational.
+uint256 constant COMMUNITY_THRESHOLD = 5;
+
+/// @notice What a community is declared to be when it is created
+/// @dev The application keeps a person to one community of each kind. The chain
+///      cannot, because it holds no list of who is where.
+enum CommunityKind {
+    PUBLIC,
+    PROFESSIONAL
+}
+
+/// @notice The text a community's fingerprint is taken from
+/// @dev Five lines:
+///        1. the name, in the composed form (NFC) of UTF-8
+///        2. public, or professional
+///        3. the country, two capital letters
+///        4. the chain id, in decimal
+///        5. the address of the core, 0x and forty lowercase hexadecimal digits
+///      A single line feed stands between two lines and none stands after the
+///      last. The fingerprint is SHA-256 over those bytes, so a stranger writes
+///      the five lines to a file and checks it with sha256sum.
+///
+///      Why the address. A name is a label and many communities may carry the
+///      same one. Whoever copies the other lines still stands at an address of
+///      their own. A random line, as a dilemma has, could be copied with the
+///      rest: here nothing is hidden, and the text is public from the start.
+///
+///      What the fingerprint says is which community this is. It does not say
+///      that the community is honest.
+function communityText(
+    string memory name,
+    CommunityKind kind,
+    bytes2 country,
+    uint256 chain_id,
+    address core
+) pure returns (string memory) {
+    return string.concat(
+        name,
+        kind == CommunityKind.PUBLIC ? "\npublic\n" : "\nprofessional\n",
+        string(abi.encodePacked(country)),
+        "\n",
+        _decimal(chain_id),
+        "\n",
+        _lowerHex(core)
+    );
+}
+
+function _decimal(uint256 value) pure returns (string memory) {
+    if (value == 0) return "0";
+    uint256 digits;
+    for (uint256 v = value; v != 0; v /= 10) digits++;
+    bytes memory out = new bytes(digits);
+    for (; value != 0; value /= 10) out[--digits] = bytes1(uint8(48 + value % 10));
+    return string(out);
+}
+
+function _lowerHex(address a) pure returns (string memory) {
+    bytes16 digits = "0123456789abcdef";
+    bytes memory out = new bytes(42);
+    out[0] = "0";
+    out[1] = "x";
+    uint160 v = uint160(a);
+    for (uint256 i = 42; i > 2; v >>= 4) out[--i] = digits[v & 0xf];
+    return string(out);
+}
+
 /// @title IBeTrueCore
 /// @notice Core interface for BeTrueCore — cryptographic infrastructure for
 ///         sovereign collective decision-making
@@ -452,6 +530,7 @@ interface IBeTrueCore {
     ///      participants and the sum of their weight are written into the
     ///      Session record here and never again. Registrations that arrive
     ///      while the session is open take effect from the next one.
+    ///      Refused while the tree holds fewer than COMMUNITY_THRESHOLD places.
     ///      Keep the texts. finalizeSession asks for them, and a session whose
     ///      text is lost can never be finished.
     /// @param dilemma_hashes dilemmaFingerprint of each text, in agenda order

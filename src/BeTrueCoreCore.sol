@@ -130,6 +130,18 @@ contract BeTrueCoreCore is IBeTrueCore {
     HarmonyAgent  public harmonyAgent;
     VWUEngine     public vwuEngine;
 
+    /// @notice Which community this is: SHA-256 over getCommunityText()
+    /// @dev Taken in the constructor, with no setter. One deployment of this
+    ///      contract is one community. How the text is made up, and why the
+    ///      address is in it, is at communityText in IBeTrueCore.sol.
+    bytes32 public immutable communityFingerprint;
+
+    /// @notice The five lines behind the fingerprint
+    /// @dev Written once, in the constructor. A string cannot be immutable in
+    ///      Solidity, so what keeps this one from changing is that no function
+    ///      in this file writes it, and the fingerprint would show if one did.
+    string private communityLines;
+
     /// @notice Verifier of the registration proof — fixed at deployment
     /// @dev Immutable on purpose, and the choice is not a matter of taste. A
     ///      setter here would be a new role: whoever held it could point this
@@ -435,16 +447,30 @@ contract BeTrueCoreCore is IBeTrueCore {
     // the engine for the floor, by the getter, at registration.
     // ─────────────────────────────────────────────────────────────
 
+    /// @notice A community was created. Emitted once, by the constructor.
+    /// @dev The text is all of it public from the first block and for good, so
+    ///      the application warns whoever creates a community not to put a
+    ///      person's name in it. It speaks of the community and of no
+    ///      participant.
+    event CommunityCreated(bytes32 indexed fingerprint, string text);
+
     // ─────────────────────────────────────────────────────────────
     // CONSTRUCTOR
     // ─────────────────────────────────────────────────────────────
 
+    /// @param _name    The community's name. Many communities may share one.
+    /// @param _kind    Public or professional
+    /// @param _country Two capital letters. That they name a country is not
+    ///                 checked here, and neither is that the members live in it
     constructor(
         address _maciCoordinator,
         address _ethicalMatrix,
         address _harmonyAgent,
         address _vwuEngine,
-        address _registrationVerifier
+        address _registrationVerifier,
+        string memory _name,
+        CommunityKind _kind,
+        bytes2 _country
     ) {
         maciCoordinator  = _maciCoordinator;
         ethicalMatrix    = EthicalMatrix(_ethicalMatrix);
@@ -456,6 +482,27 @@ contract BeTrueCoreCore is IBeTrueCore {
         // verifier was forgotten. It is refused at deployment instead.
         require(_registrationVerifier != address(0), "Registration verifier required");
         registrationVerifier = IRegistrationVerifier(_registrationVerifier);
+
+        _checkCommunity(_name, _country);
+        string memory text =
+            communityText(_name, _kind, _country, block.chainid, address(this));
+        communityLines       = text;
+        communityFingerprint = sha256(bytes(text));
+        emit CommunityCreated(communityFingerprint, text);
+    }
+
+    /// @dev A line break inside the name would let it write lines of its own,
+    ///      and a reader could not tell which of them the contract wrote. So no
+    ///      control character is taken. Nothing else about a name is checked.
+    function _checkCommunity(string memory _name, bytes2 _country) private pure {
+        bytes memory name = bytes(_name);
+        require(name.length != 0, "Community name required");
+        for (uint256 i = 0; i < name.length; i++) {
+            require(uint8(name[i]) >= 0x20 && name[i] != 0x7f, "Control character in name");
+        }
+        for (uint256 i = 0; i < 2; i++) {
+            require(_country[i] >= "A" && _country[i] <= "Z", "Country is two capital letters");
+        }
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -877,7 +924,11 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      No ceiling on the roster is set here, and none is to be added. By
     ///      §6.4 of the preprint on communities without legal personality,
     ///      neither an upper nor a lower limit on the size of a community is
-    ///      set, because a limit turns size from a reading into a norm. What
+    ///      set, because a limit turns size from a reading into a norm. The
+    ///      five places openSession asks for are another thing: they say when
+    ///      there is a community to decide anything (§4.1), and not how large
+    ///      it should be. They add nothing against the entry described above,
+    ///      since a person with five secrets fills them alone. What
     ///      bounds this function is not a count but a gain: one entry per
     ///      registered secret, enforced by the check on the commitment below,
     ///      and the rule by which weight arises — everyone enters at the same
@@ -1011,6 +1062,18 @@ contract BeTrueCoreCore is IBeTrueCore {
         // cost: a session the coordinator leaves unfinished holds back every
         // session after it, and this contract has no way to cancel one.
         require(!_sessionInProgress(), "Previous session not finished");
+
+        // Asked at every opening. People leave between sessions and nobody can
+        // stop them, so a community may fall below the threshold. It then waits
+        // here. Entries and exits are still written, the archive stays, and the
+        // next session opens once the fifth place is filled. The cost: in a
+        // community of five, one departure stops the sessions until somebody
+        // joins. What the number says and does not say is at
+        // COMMUNITY_THRESHOLD in IBeTrueCore.sol.
+        require(
+            compositionTree.size() >= COMMUNITY_THRESHOLD,
+            "Fewer than five places"
+        );
 
         sessionCounter++;
         session_id = sessionCounter;
@@ -1387,6 +1450,11 @@ contract BeTrueCoreCore is IBeTrueCore {
 
     function getParticipantCount() external view override returns (uint256) {
         return participantCount;
+    }
+
+    /// @notice The five lines the community's fingerprint is taken from
+    function getCommunityText() external view returns (string memory) {
+        return communityLines;
     }
 
     /// @notice Get a session by id
