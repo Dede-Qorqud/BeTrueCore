@@ -11,6 +11,7 @@ import "../contracts/RegistrationVerifier.sol";
 import "../contracts/CompositionTree.sol";
 import "./DilemmaTexts.sol";
 import "./RegistrationFixtures.sol";
+import "./CommunityFixtures.sol";
 import "./CompositionTreeStub.sol";
 import "./PoseidonT3Bytecode.sol";
 
@@ -42,7 +43,8 @@ import "./PoseidonT3Bytecode.sol";
 /// the stand-in cannot say: that after an exit the root is the root a stranger
 /// computes, with the leaf zeroed in its place and the neighbours unmoved. The
 /// roots in the second suite were computed by circomlibjs, outside this
-/// repository, from the two commitments of RegistrationFixtures.
+/// repository, from the two commitments of RegistrationFixtures and the four
+/// neighbours of CommunityFixtures.
 
 /// @dev A stand-in for the check of the right to leave. See the note above: it
 ///      accepts exactly one proof for a leaf and a caller, the two of them
@@ -61,7 +63,9 @@ contract ExitVerifierStandIn is IExitVerifier {
 
 /// @dev What both suites share: the core and its neighbours, wired, with no
 ///      tree yet. Each suite brings its own.
-abstract contract ExitHarness is Test, RegistrationFixtures, DilemmaTexts {
+abstract contract ExitHarness is
+    Test, RegistrationFixtures, CommunityFixtures, DilemmaTexts
+{
 
     EthicalMatrix        internal matrix;
     HarmonyAgent         internal harmony;
@@ -88,7 +92,10 @@ abstract contract ExitHarness is Test, RegistrationFixtures, DilemmaTexts {
             address(matrix),
             address(harmony),
             address(engine),
-            address(registrationVerifier)
+            address(registrationVerifier),
+            COMMUNITY_NAME,
+            CommunityKind.PUBLIC,
+            COMMUNITY_COUNTRY
         );
 
         matrix.setHarmonyAgent(address(harmony));
@@ -122,6 +129,17 @@ abstract contract ExitHarness is Test, RegistrationFixtures, DilemmaTexts {
     function _enterBoth() internal {
         _register1();
         _register2();
+        vm.prank(coordinator);
+        core.commitRegistrationsToTree(0);
+    }
+
+    /// @dev The same two and four neighbours behind them: six places, one more
+    ///      than a session asks for, so that one can leave and the next session
+    ///      still opens.
+    function _enterSix() internal {
+        _register1();
+        _register2();
+        _neighboursRegister(core, 4);
         vm.prank(coordinator);
         core.commitRegistrationsToTree(0);
     }
@@ -186,10 +204,12 @@ abstract contract ExitHarness is Test, RegistrationFixtures, DilemmaTexts {
         core.applySessionParticipation(session_id, roster, new int256[](roster.length));
     }
 
-    function _bothAsRoster() internal pure returns (bytes32[] memory roster) {
-        roster = new bytes32[](2);
+    /// @dev Everyone _enterSix put in the tree.
+    function _sixAsRoster() internal pure returns (bytes32[] memory roster) {
+        roster = new bytes32[](6);
         roster[0] = IDENTITY_1;
         roster[1] = IDENTITY_2;
+        for (uint256 i = 0; i < 4; i++) roster[2 + i] = _neighbour(i);
     }
 
     /// @dev One exit's worth of paths, filled with a plain run of numbers.
@@ -349,7 +369,7 @@ contract ParticipantExitTest is ExitHarness {
     /// A session's roster is fixed when it opens. Neither the entry nor the
     /// exit in the queue can be written until the session is over.
     function test_the_queue_is_not_written_while_a_session_is_open() public {
-        _enterBoth();
+        _enterSix();
         _wire();
         _open();
         _ask(IDENTITY_1);
@@ -362,13 +382,14 @@ contract ParticipantExitTest is ExitHarness {
         vm.expectRevert("A session is open");
         core.commitRegistrationsToTree(0);
 
-        assertEq(tree.size(), 2, "the tree held its roster through the session");
+        assertEq(tree.size(), 6, "the tree held its roster through the session");
     }
 
     /// Registering stays open while a session runs. It only queues, and the
     /// person is not in the session that is open.
     function test_registering_during_a_session_only_queues() public {
         _register1();
+        _neighboursRegister(core, 4);
         vm.prank(coordinator);
         core.commitRegistrationsToTree(0);
 
@@ -376,22 +397,22 @@ contract ParticipantExitTest is ExitHarness {
         _register2();
 
         assertEq(core.pendingTreeRegistrations(), 1, "the entry waits");
-        assertEq(tree.size(), 1, "the tree is as the session found it");
-        assertEq(core.getSession(session_id).roster_count, 1, "the roster did not move");
+        assertEq(tree.size(), 5, "the tree is as the session found it");
+        assertEq(core.getSession(session_id).roster_count, 5, "the roster did not move");
     }
 
     /// Someone who asks to leave while a session is open is still in that
     /// session: the three rows account for them and the result is accepted.
     function test_the_leaver_stays_in_the_session_that_is_open() public {
-        _enterBoth();
+        _enterSix();
         _wire();
         uint256 session_id = _open();
         _ask(IDENTITY_1);
 
-        _endSession(session_id, _bothAsRoster());
+        _endSession(session_id, _sixAsRoster());
 
-        assertEq(core.getSession(session_id).roster_count, 2, "the roster kept both");
-        assertEq(core.getParticipantCount(), 2, "nobody left during the session");
+        assertEq(core.getSession(session_id).roster_count, 6, "the roster kept them");
+        assertEq(core.getParticipantCount(), 6, "nobody left during the session");
     }
 
     /// A session ends for the tree when it is credited, not when it is
@@ -399,7 +420,7 @@ contract ParticipantExitTest is ExitHarness {
     /// be written out of a roster that is still owed its credit. Once the
     /// credit is in, the same exit goes through.
     function test_the_tree_stays_closed_until_the_session_is_credited() public {
-        _enterBoth();
+        _enterSix();
         _wire();
         uint256 session_id = _open();
         _ask(IDENTITY_1);
@@ -413,39 +434,39 @@ contract ParticipantExitTest is ExitHarness {
         vm.expectRevert("A session is open");
         core.commitRegistrationsToTree(0);
 
-        assertEq(tree.size(), 2, "the tree held its roster after the finalize");
+        assertEq(tree.size(), 6, "the tree held its roster after the finalize");
 
         vm.prank(coordinator);
-        core.applySessionParticipation(session_id, _bothAsRoster(), new int256[](2));
+        core.applySessionParticipation(session_id, _sixAsRoster(), new int256[](6));
 
         vm.prank(coordinator);
         core.commitQueueToTree(0, _marked(1));
 
-        assertEq(tree.size(), 1, "the exit was written once the session was credited");
-        assertEq(core.getParticipantCount(), 1, "the core counts one");
+        assertEq(tree.size(), 5, "the exit was written once the session was credited");
+        assertEq(core.getParticipantCount(), 5, "the core counts five");
     }
 
     /// Someone who asked to leave is still owed the credit of the session
     /// they were in. The list has to cover the roster the session opened
     /// with, and it can, because nobody is written out before the credit.
     function test_the_leaver_is_credited_with_the_rest_of_the_session() public {
-        _enterBoth();
+        _enterSix();
         _wire();
         uint256 session_id = _open();
         _ask(IDENTITY_1);
         _finalizeOnly(session_id);
 
-        bytes32[] memory only_second = new bytes32[](1);
-        only_second[0] = IDENTITY_2;
+        bytes32[] memory without_leaver = new bytes32[](5);
+        for (uint256 i = 0; i < 5; i++) without_leaver[i] = _sixAsRoster()[i + 1];
 
         vm.prank(coordinator);
         vm.expectRevert("List does not cover the roster");
-        core.applySessionParticipation(session_id, only_second, new int256[](1));
+        core.applySessionParticipation(session_id, without_leaver, new int256[](5));
 
         vm.prank(coordinator);
-        core.applySessionParticipation(session_id, _bothAsRoster(), new int256[](2));
+        core.applySessionParticipation(session_id, _sixAsRoster(), new int256[](6));
 
-        assertEq(core.getParticipantCount(), 2, "nobody left before the credit");
+        assertEq(core.getParticipantCount(), 6, "nobody left before the credit");
     }
 
     // ── what holds after the exit is written ─────────────────────────────
@@ -453,19 +474,19 @@ contract ParticipantExitTest is ExitHarness {
     /// The whole way: in, a session, a request, the end of the session, the
     /// write, and the next session without them. The three numbers agree.
     function test_the_exit_takes_effect_from_the_next_session() public {
-        _enterBoth();
+        _enterSix();
         _wire();
         uint256 first = _open();
         _ask(IDENTITY_1);
-        _endSession(first, _bothAsRoster());
+        _endSession(first, _sixAsRoster());
 
         vm.prank(coordinator);
         core.commitQueueToTree(0, _marked(1));
 
         assertEq(core.pendingTreeRegistrations(), 0, "the queue is empty");
-        assertEq(core.getParticipantCount(), 1, "the core counts one");
-        assertEq(tree.size(), 1, "the tree holds one");
-        assertEq(tree.nextIndex(), 2, "two places were written");
+        assertEq(core.getParticipantCount(), 5, "the core counts five");
+        assertEq(tree.size(), 5, "the tree holds five");
+        assertEq(tree.nextIndex(), 6, "six places were written");
         assertEq(tree.removedCount(), 1, "one was zeroed");
         assertEq(
             tree.nextIndex(),
@@ -476,8 +497,8 @@ contract ParticipantExitTest is ExitHarness {
 
         uint256 second = _open();
         IBeTrueCore.Session memory s = core.getSession(second);
-        assertEq(s.roster_count, 1, "the next session opens without them");
-        assertEq(s.roster_weight, engine.VWU_BASE(), "and without their weight");
+        assertEq(s.roster_count, 5, "the next session opens without them");
+        assertEq(s.roster_weight, 5 * engine.VWU_BASE(), "and without their weight");
     }
 
     /// The place zeroed is the leaver's own, and the neighbour is untouched.
@@ -513,6 +534,7 @@ contract ParticipantExitTest is ExitHarness {
     /// later entry in one batch land as the queue has them.
     function test_an_exit_and_a_later_entry_in_one_batch_keep_their_order() public {
         _register1();
+        _neighboursRegister(core, 4);
         vm.prank(coordinator);
         core.commitRegistrationsToTree(0);
         _wire();
@@ -523,15 +545,15 @@ contract ParticipantExitTest is ExitHarness {
         core.commitQueueToTree(0, _marked(1));
 
         assertEq(tree.received(0), 0, "the first place was zeroed");
-        assertEq(tree.received(1), uint256(IDENTITY_2), "the entry took the next place");
-        assertEq(tree.size(), 1, "one person in the tree");
-        assertEq(core.getParticipantCount(), 1, "one person counted");
-        assertEq(tree.nextIndex(), 2, "two places written");
+        assertEq(tree.received(5), uint256(IDENTITY_2), "the entry took the next place");
+        assertEq(tree.size(), 5, "five places taken");
+        assertEq(core.getParticipantCount(), 5, "five counted");
+        assertEq(tree.nextIndex(), 6, "six places written");
 
         uint256 session_id = _open();
         IBeTrueCore.Session memory s = core.getSession(session_id);
-        assertEq(s.roster_count, 1, "the roster is the one who stayed or came");
-        assertEq(s.roster_weight, engine.VWU_BASE(), "and one person's weight");
+        assertEq(s.roster_count, 5, "the roster is those who stayed or came");
+        assertEq(s.roster_weight, 5 * engine.VWU_BASE(), "and their weight");
     }
 
     /// The two events an exit leaves. The first says how many are left, the
@@ -649,7 +671,7 @@ contract ParticipantExitTest is ExitHarness {
     /// the only call that moves it is the one that writes the tree, and that
     /// call is refused until the session has been finalized and credited.
     function test_the_distribution_cannot_move_while_a_session_is_open() public {
-        _enterBoth();
+        _enterSix();
         _wire();
         _ask(IDENTITY_1);
 
@@ -659,14 +681,14 @@ contract ParticipantExitTest is ExitHarness {
         vm.expectRevert("A session is open");
         core.commitQueueToTree(0, _marked(1));
 
-        assertEq(_selfly(), 2, "the level has not moved under the session");
+        assertEq(_selfly(), 6, "the level has not moved under the session");
 
-        _endSession(session_id, _bothAsRoster());
+        _endSession(session_id, _sixAsRoster());
 
         vm.prank(coordinator);
         core.commitQueueToTree(0, _marked(1));
 
-        assertEq(_selfly(), 1, "and it moves once the session is closed");
+        assertEq(_selfly(), 5, "and it moves once the session is closed");
     }
 
     /// Leaving takes the rating and the level, and leaves the sequence number
@@ -715,15 +737,15 @@ contract ParticipantExitOnRealTreeTest is ExitHarness {
     CompositionTree internal tree;
     address         internal hasher;
 
-    /// @dev Root of the tree holding IDENTITY_1 at index 0 and IDENTITY_2 at
-    ///      index 1, from circomlibjs.
-    uint256 constant ROOT_BOTH =
-        14461820554516358896537211769716648510804958311325740796156284878038362784026;
+    /// @dev Root of the tree of six: IDENTITY_1 at index 0, IDENTITY_2 at
+    ///      index 1, neighbours 0 to 3 behind them. From circomlibjs.
+    uint256 constant ROOT_OF_SIX =
+        1948805795698737582414546409865287276356194337210542555955487329859262689204;
 
-    /// @dev The same tree with index 0 zeroed, from circomlibjs. Index 1 is
-    ///      where it was.
+    /// @dev The same tree with index 0 zeroed, from circomlibjs. The others
+    ///      are where they were.
     uint256 constant ROOT_AFTER_EXIT_OF_FIRST =
-        9108008421060299749266684901346658002529937603407376811078243559503779393300;
+        9527336983478522978788234835224361136389953367522451974594521911431819185765;
 
     function setUp() public {
         _deployCore();
@@ -735,13 +757,13 @@ contract ParticipantExitOnRealTreeTest is ExitHarness {
         core.setCompositionTree(address(tree));
     }
 
-    /// @dev Merkle path of index 0 in the tree of the two identities, bottom
-    ///      to top: its neighbour at the leaf level, then the empty subtree at
-    ///      every level above. The empty-subtree values are from circomlibjs.
+    /// @dev Merkle path of index 0 in the tree of six, bottom to top: the leaf
+    ///      beside it, the pair after that, the four places after that, then the
+    ///      empty subtree at every level above. All from circomlibjs.
     function _pathOfFirst() internal pure returns (uint256[20] memory s) {
         s[0] = uint256(IDENTITY_2);
-        s[1] = 14744269619966411208579211824598458697587494354926760081771325075741142829156;
-        s[2] = 7423237065226347324353380772367382631490014989348495481811164164159255474657;
+        s[1] = 9616320446021679620634949992309597480939886346973989034220352296116785061702;
+        s[2] = 15925438377765209359453423873257473140617938912480235256482973243321398483589;
         s[3] = 11286972368698509976183087595462810875513684078608517520839298933882497716792;
         s[4] = 3607627140608796879659380071776844901612302623152076817094415224584923813162;
         s[5] = 19712377064642672829441595136074946683621277828620209496774504837737984048981;
@@ -769,13 +791,13 @@ contract ParticipantExitOnRealTreeTest is ExitHarness {
     /// The root a stranger computes, before and after. Written down by a hash
     /// of its own, not by this repository's.
     function test_the_root_after_an_exit_is_the_one_a_stranger_computes() public {
-        _enterBoth();
-        assertEq(tree.currentRoot(), ROOT_BOTH, "the root before is the Merkle root of both");
+        _enterSix();
+        assertEq(tree.currentRoot(), ROOT_OF_SIX, "the root before is the Merkle root of the six");
 
         _wire();
         uint256 first = _open();
         _ask(IDENTITY_1);
-        _endSession(first, _bothAsRoster());
+        _endSession(first, _sixAsRoster());
 
         vm.prank(coordinator);
         core.commitQueueToTree(0, _one(_pathOfFirst()));
@@ -785,16 +807,16 @@ contract ParticipantExitOnRealTreeTest is ExitHarness {
             ROOT_AFTER_EXIT_OF_FIRST,
             "the root after is the tree with that one leaf zeroed"
         );
-        assertEq(tree.size(), 1, "the tree holds one");
-        assertEq(core.getParticipantCount(), 1, "the core counts one");
-        assertEq(tree.nextIndex(), 2, "two places were written");
+        assertEq(tree.size(), 5, "the tree holds five");
+        assertEq(core.getParticipantCount(), 5, "the core counts five");
+        assertEq(tree.nextIndex(), 6, "six places were written");
         assertEq(tree.removedCount(), 1, "one was zeroed");
     }
 
     /// A path that does not fit the root costs the call. The queue, the count
     /// and the tree are as they were, and the exit is still waiting.
     function test_a_path_that_does_not_fit_costs_the_call_and_not_the_roster() public {
-        _enterBoth();
+        _enterSix();
         _wire();
         _ask(IDENTITY_1);
 
@@ -805,22 +827,22 @@ contract ParticipantExitOnRealTreeTest is ExitHarness {
         vm.expectRevert(CompositionTree.PathDoesNotMatchRoot.selector);
         core.commitQueueToTree(0, _one(bad));
 
-        assertEq(tree.currentRoot(), ROOT_BOTH, "the root did not move");
-        assertEq(tree.size(), 2, "the tree still holds both");
-        assertEq(core.getParticipantCount(), 2, "the core still counts both");
+        assertEq(tree.currentRoot(), ROOT_OF_SIX, "the root did not move");
+        assertEq(tree.size(), 6, "the tree still holds them");
+        assertEq(core.getParticipantCount(), 6, "the core still counts them");
         assertEq(core.pendingTreeRegistrations(), 1, "the exit is still waiting");
     }
 
     /// The next session after an exit takes the new root as its snapshot, the
     /// one a stranger computes, and the roster it opens with is the one left.
     function test_the_next_session_takes_the_new_root_and_the_smaller_roster() public {
-        _enterBoth();
+        _enterSix();
         _wire();
         uint256 first = _open();
         _ask(IDENTITY_1);
-        _endSession(first, _bothAsRoster());
+        _endSession(first, _sixAsRoster());
 
-        assertEq(core.getSession(first).roster_root, ROOT_BOTH, "the first kept the root it opened with");
+        assertEq(core.getSession(first).roster_root, ROOT_OF_SIX, "the first kept the root it opened with");
 
         vm.prank(coordinator);
         core.commitQueueToTree(0, _one(_pathOfFirst()));
@@ -829,11 +851,11 @@ contract ParticipantExitOnRealTreeTest is ExitHarness {
         IBeTrueCore.Session memory s = core.getSession(second);
 
         assertEq(s.roster_root, ROOT_AFTER_EXIT_OF_FIRST, "the second took the root after the exit");
-        assertEq(s.roster_count, 1, "one person in the roster");
-        assertEq(s.roster_weight, engine.VWU_BASE(), "and one person's weight");
+        assertEq(s.roster_count, 5, "five in the roster");
+        assertEq(s.roster_weight, 5 * engine.VWU_BASE(), "and their weight");
         assertEq(
             core.getSession(first).roster_root,
-            ROOT_BOTH,
+            ROOT_OF_SIX,
             "the first session still holds its own root"
         );
     }

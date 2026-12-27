@@ -74,7 +74,10 @@ contract ExitProofTest is ExitHarness {
             address(matrix),
             address(harmony),
             address(engine),
-            address(registrationVerifier)
+            address(registrationVerifier),
+            COMMUNITY_NAME,
+            CommunityKind.PUBLIC,
+            COMMUNITY_COUNTRY
         );
 
         vm.startPrank(deployer);

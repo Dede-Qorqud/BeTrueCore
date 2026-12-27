@@ -9,6 +9,7 @@ import "../src/HarmonyAgent.sol";
 import "../src/VWUEngine.sol";
 import "../contracts/RegistrationVerifier.sol";
 import "./RegistrationFixtures.sol";
+import "./CommunityFixtures.sol";
 import "./DilemmaTexts.sol";
 import "./CompositionTreeStub.sol";
 
@@ -33,7 +34,9 @@ import "./CompositionTreeStub.sol";
 /// nothing here to assert. Those are listed at the end of this file as the
 /// promises the suite does not cover, rather than left to look covered.
 
-contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
+contract AssertionsTest is
+    Test, RegistrationFixtures, CommunityFixtures, DilemmaTexts
+{
 
     EthicalMatrix  public matrix;
     HarmonyAgent   public harmony;
@@ -83,7 +86,10 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
             address(matrix),
             address(harmony),
             address(engine),
-            address(registrationVerifier)
+            address(registrationVerifier),
+            COMMUNITY_NAME,
+            CommunityKind.PUBLIC,
+            COMMUNITY_COUNTRY
         );
 
         // The tree takes the core's address in its own constructor, so it
@@ -238,8 +244,7 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
     /// person who had voted in the poll could vote once more. A ballot has one
     /// door, Poll.publishMessage. The call below is the one that used to work.
     function test_the_core_has_no_door_for_a_choice() public {
-        vm.prank(coordinator);
-        uint256 session_id = core.openSession(_three("dilemma"), DURATION);
+        (uint256 session_id, ) = _openWithFive();
 
         vm.prank(outsider);
         (bool taken, bytes memory answer) = address(core).call(
@@ -269,6 +274,7 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
     function test_the_roster_is_fixed_when_a_session_opens() public {
         vm.prank(outsider);
         core.register(IDENTITY_1, _registrationProof1());
+        _neighboursRegister(core, 4);
 
         vm.prank(coordinator);
         core.commitRegistrationsToTree(0);
@@ -280,15 +286,15 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
         core.register(IDENTITY_2, _registrationProof2());
 
         IBeTrueCore.Session memory s = core.getSession(session_id);
-        assertEq(s.roster_count, 1, "the roster does not grow once the session is open");
-        assertEq(core.getParticipantCount(), 2, "the registry does grow");
+        assertEq(s.roster_count, 5, "the roster does not grow once the session is open");
+        assertEq(core.getParticipantCount(), 6, "the registry does grow");
     }
 
     /// A new session waits for the last one. It opens only once the last has
     /// been finalized and credited: finalizing alone is not enough, because
     /// crediting still moves the weights the next snapshot would take.
     function test_a_new_session_waits_until_the_last_is_finalized_and_credited() public {
-        (uint256 session_id, uint256 roster_weight) = _openWithOneParticipant();
+        (uint256 session_id, uint256 roster_weight) = _openWithFive();
         bytes32[SESSION_DILEMMAS] memory hashes = _three("next dilemma");
 
         // Still open.
@@ -309,12 +315,10 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
         vm.expectRevert("Previous session not finished");
         core.openSession(hashes, DURATION);
 
-        bytes32[] memory commitments = new bytes32[](1);
-        int256[]  memory deltas      = new int256[](1);
-        commitments[0] = IDENTITY_1;
-        deltas[0]      = 10;
+        int256[] memory deltas = new int256[](5);
+        deltas[0] = 10;
         vm.prank(coordinator);
-        core.applySessionParticipation(session_id, commitments, deltas);
+        core.applySessionParticipation(session_id, _five(), deltas);
 
         // Credited. The next one opens, on the weights the credit left behind.
         vm.prank(coordinator);
@@ -333,6 +337,7 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
     function test_the_tree_is_not_written_while_a_session_is_open() public {
         vm.prank(outsider);
         core.register(IDENTITY_1, _registrationProof1());
+        _neighboursRegister(core, 4);
 
         vm.prank(coordinator);
         core.commitRegistrationsToTree(0);
@@ -342,13 +347,13 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
 
         vm.prank(outsider);
         core.register(IDENTITY_2, _registrationProof2());
-        assertEq(core.pendingTreeRegistrations(), 1, "the second registration waits in the queue");
+        assertEq(core.pendingTreeRegistrations(), 1, "the late registration waits in the queue");
 
         vm.prank(coordinator);
         vm.expectRevert("A session is open");
         core.commitRegistrationsToTree(0);
 
-        assertEq(tree.size(), 1, "and the tree holds only the first");
+        assertEq(tree.size(), 5, "and the tree holds the ones before it");
         assertEq(core.pendingTreeRegistrations(), 1, "the queue did not move");
     }
 
@@ -358,6 +363,7 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
     function test_someone_still_in_the_queue_is_not_in_the_roster() public {
         vm.prank(outsider);
         core.register(IDENTITY_1, _registrationProof1());
+        _neighboursRegister(core, 4);
 
         vm.prank(coordinator);
         core.commitRegistrationsToTree(0);
@@ -369,9 +375,9 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
         uint256 session_id = core.openSession(_three("dilemma"), DURATION);
 
         IBeTrueCore.Session memory s = core.getSession(session_id);
-        assertEq(s.roster_count, 1, "one person is in the tree");
-        assertEq(s.roster_weight, engine.VWU_BASE(), "and one person's weight with them");
-        assertEq(core.getParticipantCount(), 2, "two are registered");
+        assertEq(s.roster_count, 5, "five are in the tree");
+        assertEq(s.roster_weight, 5 * engine.VWU_BASE(), "and their weight with them");
+        assertEq(core.getParticipantCount(), 6, "six are registered");
     }
 
     /// A session cannot open at all while the composition tree is not wired.
@@ -384,7 +390,10 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
             address(matrix),
             address(harmony),
             address(engine),
-            address(registrationVerifier)
+            address(registrationVerifier),
+            COMMUNITY_NAME,
+            CommunityKind.PUBLIC,
+            COMMUNITY_COUNTRY
         );
         bytes32[SESSION_DILEMMAS] memory hashes = _three("dilemma");
 
@@ -397,20 +406,19 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
     /// growing while the session runs and the snapshot does not follow it,
     /// which is why registration is not frozen for the duration of a session.
     function test_a_session_keeps_the_root_it_opened_with() public {
-        vm.prank(coordinator);
-        uint256 session_id = core.openSession(_three("dilemma"), DURATION);
+        (uint256 session_id, ) = _openWithFive();
 
         uint256 taken = core.getSession(session_id).roster_root;
-        assertEq(taken, STUB_ROOT, "the session took the root in force at its opening");
+        assertEq(taken, STUB_ROOT + 5, "the session took the root in force at its opening");
 
-        tree.setRoot(STUB_ROOT + 1);
+        tree.setRoot(STUB_ROOT + 6);
 
         assertEq(
             core.getSession(session_id).roster_root,
             taken,
             "the session's root does not follow the tree"
         );
-        assertEq(tree.currentRoot(), STUB_ROOT + 1, "the tree did move");
+        assertEq(tree.currentRoot(), STUB_ROOT + 6, "the tree did move");
     }
 
     /// The root a session opened with reaches the LOG, not only storage.
@@ -420,8 +428,7 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
     function test_the_log_carries_the_root_a_session_opened_with() public {
         vm.recordLogs();
 
-        vm.prank(coordinator);
-        uint256 session_id = core.openSession(_three("dilemma"), DURATION);
+        (uint256 session_id, ) = _openWithFive();
 
         Vm.Log[] memory logs = vm.getRecordedLogs();
         bytes32 wanted = keccak256(
@@ -444,7 +451,7 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
                 (bytes32[3], uint256, uint256, uint256)
             );
             assertEq(hashes[2], _three("dilemma")[2], "it names all three dilemmas");
-            assertEq(logged_root, STUB_ROOT, "and the root it opened with");
+            assertEq(logged_root, STUB_ROOT + 5, "and the root it opened with");
             assertEq(
                 logged_root,
                 core.getSession(session_id).roster_root,
@@ -530,8 +537,7 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
 
     /// A session carries no verdict before it has been judged — not GREEN.
     function test_a_session_opens_undetermined_not_green() public {
-        vm.prank(coordinator);
-        uint256 session_id = core.openSession(_three("dilemma"), DURATION);
+        (uint256 session_id, ) = _openWithFive();
 
         IBeTrueCore.Session memory s = core.getSession(session_id);
         for (uint256 d = 0; d < SESSION_DILEMMAS; d++) {
@@ -544,17 +550,17 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
     /// the third one. Two sides holding more people than the session opened
     /// with are refused.
     function test_the_two_sides_cannot_hold_more_people_than_the_roster() public {
-        (uint256 session_id, uint256 roster_weight) = _openWithOneParticipant();
+        (uint256 session_id, uint256 roster_weight) = _openWithFive();
         vm.warp(block.timestamp + DURATION + 1);
 
         vm.prank(coordinator);
         vm.expectRevert("Sides exceed the roster");
-        _finalize(session_id, _tally(1, roster_weight, 1, 0));
+        _finalize(session_id, _tally(5, roster_weight, 1, 0));
     }
 
     /// The same by weight: the people fit and the weight does not.
     function test_the_two_sides_cannot_hold_more_weight_than_the_roster() public {
-        (uint256 session_id, uint256 roster_weight) = _openWithOneParticipant();
+        (uint256 session_id, uint256 roster_weight) = _openWithFive();
         vm.warp(block.timestamp + DURATION + 1);
 
         vm.prank(coordinator);
@@ -565,7 +571,7 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
     /// Silence is a row of its own, and a result consisting only of silence is
     /// valid: where no one chose, the Panorama shows exactly that.
     function test_a_session_where_everyone_stayed_silent_is_a_valid_result() public {
-        (uint256 session_id, uint256 roster_weight) = _openWithOneParticipant();
+        (uint256 session_id, uint256 roster_weight) = _openWithFive();
         vm.warp(block.timestamp + DURATION + 1);
 
         vm.prank(coordinator);
@@ -573,7 +579,7 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
 
         IBeTrueCore.SessionResult memory stored = core.getSessionResult(session_id);
         for (uint256 d = 0; d < SESSION_DILEMMAS; d++) {
-            assertEq(stored.dilemmas[d].count_silent, 1, "silence is recorded as silence");
+            assertEq(stored.dilemmas[d].count_silent, 5, "silence is recorded as silence");
             assertEq(stored.dilemmas[d].total_weight_silent, roster_weight, "and carries its weight");
         }
     }
@@ -581,14 +587,16 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
     /// Every participant fixed for a session gets a record, silence included.
     /// A short list leaves someone without one and is refused.
     function test_participation_must_cover_the_whole_roster() public {
-        (uint256 session_id, ) = _openWithOneParticipant();
+        (uint256 session_id, ) = _openWithFive();
         vm.warp(block.timestamp + DURATION + 1);
 
         vm.prank(coordinator);
         _finalize(session_id, _tally(0, 0, 0, 0));
 
-        bytes32[] memory commitments = new bytes32[](0);
-        int256[]  memory deltas      = new int256[](0);
+        // Four of the five. The one left out is a neighbour who said nothing.
+        bytes32[] memory commitments = new bytes32[](4);
+        int256[]  memory deltas      = new int256[](4);
+        for (uint256 i = 0; i < 4; i++) commitments[i] = _five()[i];
 
         vm.prank(coordinator);
         vm.expectRevert("List does not cover the roster");
@@ -601,7 +609,7 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
 
     /// A session cannot be finalized before its time lock is reached.
     function test_a_session_cannot_be_finalized_before_the_time_lock() public {
-        (uint256 session_id, ) = _openWithOneParticipant();
+        (uint256 session_id, ) = _openWithFive();
 
         vm.prank(coordinator);
         vm.expectRevert("Time lock not reached");
@@ -611,7 +619,7 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
     /// A result is immutable once fixed: a finalized session cannot be
     /// finalized again.
     function test_a_finalized_session_cannot_be_finalized_again() public {
-        (uint256 session_id, ) = _openWithOneParticipant();
+        (uint256 session_id, ) = _openWithFive();
         vm.warp(block.timestamp + DURATION + 1);
 
         IBeTrueCore.SessionTally memory r = _tally(0, 0, 0, 0);
@@ -656,7 +664,7 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
     /// apart and does not need to: it applies the map's rule to the cells it
     /// was given.
     function test_a_session_keeps_the_verdict_the_map_gives() public {
-        (uint256 session_id, uint256 roster_weight) = _openWithOneParticipant();
+        (uint256 session_id, uint256 roster_weight) = _openWithFive();
         vm.warp(block.timestamp + DURATION + 1);
 
         uint8[] memory a = new uint8[](4);
@@ -758,16 +766,15 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
 
     /// Crediting participation is the coordinator's act alone.
     function test_only_the_coordinator_can_credit_participation() public {
-        (uint256 session_id, ) = _openWithOneParticipant();
+        (uint256 session_id, ) = _openWithFive();
         vm.warp(block.timestamp + DURATION + 1);
 
         vm.prank(coordinator);
         _finalize(session_id, _tally(0, 0, 0, 0));
 
-        bytes32[] memory commitments = new bytes32[](1);
-        int256[]  memory deltas      = new int256[](1);
-        commitments[0] = IDENTITY_1;
-        deltas[0]      = 10;
+        bytes32[] memory commitments = _five();
+        int256[]  memory deltas      = new int256[](5);
+        deltas[0] = 10;
 
         vm.prank(outsider);
         vm.expectRevert("Only anti-collusion coordinator");
@@ -794,14 +801,14 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
 
     /// A participation credited to a commitment nobody registered is refused.
     function test_an_unregistered_commitment_cannot_be_credited() public {
-        (uint256 session_id, ) = _openWithOneParticipant();
+        (uint256 session_id, ) = _openWithFive();
         vm.warp(block.timestamp + DURATION + 1);
 
         vm.prank(coordinator);
         _finalize(session_id, _tally(0, 0, 0, 0));
 
-        bytes32[] memory commitments = new bytes32[](1);
-        int256[]  memory deltas      = new int256[](1);
+        bytes32[] memory commitments = _five();
+        int256[]  memory deltas      = new int256[](5);
         commitments[0] = keccak256("never registered");
         deltas[0]      = 10;
 
@@ -814,12 +821,13 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
     // HELPERS
     // ══════════════════════════════════════════════════════════════════════
 
-    function _openWithOneParticipant()
+    function _openWithFive()
         internal
         returns (uint256 session_id, uint256 roster_weight)
     {
         vm.prank(outsider);
         core.register(IDENTITY_1, _registrationProof1());
+        _neighboursRegister(core, 4);
 
         // Written into the tree before the session opens: a session's roster
         // is what the tree holds, and a registration still in the queue is not
@@ -831,6 +839,13 @@ contract AssertionsTest is Test, RegistrationFixtures, DilemmaTexts {
         session_id = core.openSession(_three("dilemma"), DURATION);
 
         roster_weight = core.getSession(session_id).roster_weight;
+    }
+
+    /// @dev Everyone _openWithFive put in the tree.
+    function _five() internal pure returns (bytes32[] memory roster) {
+        roster = new bytes32[](5);
+        roster[0] = IDENTITY_1;
+        for (uint256 i = 0; i < 4; i++) roster[1 + i] = _neighbour(i);
     }
 
     /// @dev The three dilemmas of a session, told apart by one word. The first

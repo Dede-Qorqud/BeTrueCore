@@ -16,6 +16,32 @@ Two headings in this file carry a task number, F9 and F7. Those are internal
 labels for the pass of work a value came out of, and they tell a reader of this
 repository nothing. Later headings carry the date and the subject alone.
 
+## 27 December 2026, the creation of a community
+
+### event CommunityCreated(bytes32 fingerprint, string text)
+
+In `src/BeTrueCoreCore.sol`, emitted once by the constructor. The text is five
+lines: the community's name, whether it is public or professional, the country,
+the chain id and the address of the core. The fingerprint is SHA-256 over it.
+
+It names a community and no participant. The chain id and the address were public
+already. New are the name, the kind and the country, and the three narrow who the
+members may be: a professional community of one trade in a small country is a
+short list of people to somebody who knows them. Read beside the size of the
+community, it narrows further. Accepted by design, because a person has to see
+which community they are joining. The name can't be taken back, so the application
+warns whoever creates a community not to put a person's name in it.
+
+### bytes32 public immutable communityFingerprint, function getCommunityText()
+
+In `src/BeTrueCoreCore.sol`. The same two values, for a reader who keeps no logs.
+They add nothing beside the event.
+
+### The refusal "Fewer than five places"
+
+In `openSession`. It says that the tree holds fewer than five, which `size()` in
+`contracts/CompositionTree.sol` already says exactly.
+
 ## 26 December 2026, whose ballot it is
 
 ### uint256 seat_seal, in event MessagePublished

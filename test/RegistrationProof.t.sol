@@ -9,6 +9,7 @@ import "../src/HarmonyAgent.sol";
 import "../src/VWUEngine.sol";
 import "../contracts/RegistrationVerifier.sol";
 import "./RegistrationFixtures.sol";
+import "./CommunityFixtures.sol";
 
 /// @title RegistrationProof
 /// @notice The on-chain half of registration: register() in BeTrueCoreCore.sol
@@ -34,7 +35,7 @@ import "./RegistrationFixtures.sol";
 /// The proofs come from RegistrationFixtures, which carries their provenance
 /// and the ceremony behind their key: Phase 2 has one contributor, so this key
 /// is for a test with no real community behind it.
-contract RegistrationProofTest is Test, RegistrationFixtures {
+contract RegistrationProofTest is Test, RegistrationFixtures, CommunityFixtures {
 
     EthicalMatrix        internal matrix;
     HarmonyAgent         internal harmony;
@@ -60,7 +61,10 @@ contract RegistrationProofTest is Test, RegistrationFixtures {
             address(matrix),
             address(harmony),
             address(engine),
-            address(verifier)
+            address(verifier),
+            COMMUNITY_NAME,
+            CommunityKind.PUBLIC,
+            COMMUNITY_COUNTRY
         );
 
         matrix.setHarmonyAgent(address(harmony));
@@ -224,7 +228,10 @@ contract RegistrationProofTest is Test, RegistrationFixtures {
             address(matrix),
             address(harmony),
             address(engine),
-            address(0)
+            address(0),
+            COMMUNITY_NAME,
+            CommunityKind.PUBLIC,
+            COMMUNITY_COUNTRY
         );
     }
 }

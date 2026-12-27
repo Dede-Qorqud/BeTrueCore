@@ -94,7 +94,10 @@ organisational guarantee, named as one wherever it is claimed.
 `cf2a538`. There, the core still has `submitChoice`, which spends any label for
 anybody, and `Poll` still gives the right to vote to the address that entered,
 so a copied entry takes the seat. Both were closed in the repository on 26
-December 2026 and stand open on the network until the next deployment.
+December 2026 and stand open on the network until the next deployment. Nor does
+the core on the network know its community: it has no name and no fingerprint,
+and it opened its session over one place. Since 27 December 2026 the code in the
+repository opens none over fewer than five.
 
 ### Checking it without trusting this file
 
