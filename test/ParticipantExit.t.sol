@@ -501,6 +501,87 @@ contract ParticipantExitTest is ExitHarness {
         assertEq(s.roster_weight, 5 * engine.VWU_BASE(), "and without their weight");
     }
 
+    // ── no session opens over an exit that is still waiting ──────────────
+
+    /// Whoever asked to leave is not in the next session, and this does not
+    /// rest on the coordinator remembering them: until the exit is written
+    /// into the tree the next session does not open at all.
+    function test_no_session_opens_while_an_exit_waits() public {
+        _enterSix();
+        _wire();
+        uint256 first = _open();
+        _ask(IDENTITY_1);
+        _endSession(first, _sixAsRoster());
+
+        _refusedOpening("An exit is waiting");
+
+        vm.prank(coordinator);
+        core.commitQueueToTree(0, _marked(1));
+
+        uint256 second = _open();
+        assertEq(core.getSession(second).roster_count, 5, "it opens without them");
+    }
+
+    /// One exit written is not all of them written. A batch that stops short
+    /// leaves the opening closed until the last one is in the tree.
+    function test_every_waiting_exit_holds_the_opening() public {
+        _register1();
+        _register2();
+        _neighboursRegister(core, 5);
+        vm.prank(coordinator);
+        core.commitRegistrationsToTree(0);
+        _wire();
+        _ask(IDENTITY_1);
+        _ask(IDENTITY_2);
+
+        vm.prank(coordinator);
+        core.commitQueueToTree(1, _marked(1));
+        _refusedOpening("An exit is waiting");
+
+        vm.prank(coordinator);
+        core.commitQueueToTree(1, _marked(1));
+        assertEq(core.getSession(_open()).roster_count, 5, "both are out");
+    }
+
+    /// An exit is found wherever it stands in the queue, behind an entry too.
+    function test_an_exit_behind_an_entry_holds_the_opening() public {
+        _register1();
+        _neighboursRegister(core, 5);
+        vm.prank(coordinator);
+        core.commitRegistrationsToTree(0);
+        _wire();
+        _register2();
+        _ask(IDENTITY_1);
+
+        vm.prank(coordinator);
+        core.commitRegistrationsToTree(1);
+        _refusedOpening("An exit is waiting");
+    }
+
+    /// An entry that waits holds nothing. Registering is open to anybody, so
+    /// if it did, a stranger could stop the community by registering.
+    function test_a_waiting_entry_does_not_hold_the_opening() public {
+        _register1();
+        _neighboursRegister(core, 4);
+        vm.prank(coordinator);
+        core.commitRegistrationsToTree(0);
+        _register2();
+
+        uint256 session_id = _open();
+
+        assertEq(core.pendingTreeRegistrations(), 1, "the entry still waits");
+        assertEq(core.getSession(session_id).roster_count, 5, "and is not in the roster");
+    }
+
+    function _refusedOpening(bytes memory reason) internal {
+        bytes32[SESSION_DILEMMAS] memory dilemmas =
+            _fingerprintsOf(_textsOf("dilemma"));
+
+        vm.prank(coordinator);
+        vm.expectRevert(reason);
+        core.openSession(dilemmas, DURATION);
+    }
+
     /// The place zeroed is the leaver's own, and the neighbour is untouched.
     function test_the_place_zeroed_is_the_leavers_own() public {
         _enterBoth();
@@ -673,9 +754,8 @@ contract ParticipantExitTest is ExitHarness {
     function test_the_distribution_cannot_move_while_a_session_is_open() public {
         _enterSix();
         _wire();
-        _ask(IDENTITY_1);
-
         uint256 session_id = _open();
+        _ask(IDENTITY_1);
 
         vm.prank(coordinator);
         vm.expectRevert("A session is open");
