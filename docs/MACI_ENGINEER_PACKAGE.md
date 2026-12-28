@@ -550,7 +550,13 @@ The shape of the claim: whoever can punish everyone needs to identify no one. Th
 
 ```typescript
 // Recommended session configuration
-const sessionDuration = 86100;    // seconds, 20:05 to 20:00 the next day; goes to
+// The contract adds the length to the minute of opening, so the length is worked
+// out at every opening: what is left until the next 20:00. That is 86100 seconds
+// when the session opens at 20:05 and less when it opens later. A fixed 86100
+// would carry every delay over into the closing hour, and the delays would add up.
+// The contract does not check the hour. Whoever opens the session keeps it.
+const closesAt = nextClosingHour();    // Unix time of the next 20:00, local time
+const sessionDuration = closesAt - Math.floor(Date.now() / 1000);    // seconds; goes to
                                   // openSession, and the poll takes its hours from there
 const maxMessages = 20;           // max ballots PER PARTICIPANT per session, not per dilemma;
                                   // twenty actions over all seven steps, and only ballots reach Poll
