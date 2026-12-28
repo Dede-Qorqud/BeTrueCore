@@ -1337,11 +1337,11 @@ contract BeTrueCoreCore is IBeTrueCore {
     ///      records. The events of this contract keep to that; the arguments
     ///      of this call do not, since they align one commitment with one
     ///      number per person and stay in the chain's history like any call.
-    ///      The statement therefore holds or fails at the L5-to-L4 gateway,
-    ///      according to whether what it exposes is assembled from events
-    ///      alone or from transactions. That is a property of the gateway and
-    ///      not of this file, and it is recorded as an open item rather than
-    ///      answered here.
+    ///      The statement is therefore kept at the L5-to-L4 gateway, by a
+    ///      rule: it answers from events and never returns the arguments of a
+    ///      call. Nothing in this file enforces that and the chain cannot
+    ///      check it. It is an organisational guarantee, kept by whoever runs
+    ///      the gateway. The rule is in docs/L5_MANAGED_AGENTS.md.
     function applySessionParticipation(
         uint256            session_id,
         bytes32[] calldata identity_commitments,
