@@ -22,23 +22,28 @@ It witnesses and records — and reports back in a structured format. What it
 reports is testimony, not measurement: the measuring is done by the map and by
 the chain that recomputes against it.
 
+One rule holds for all nine agents: an agent shows, it does not get in the way,
+and it does not decide. What follows from a result is for the community and for
+each person to conclude. Where a community is heading is shown by its own
+history and by nothing an agent says about it.
+
 What the report then does is part of the specification. The report is an input.
-One agent of the nine — the Harmony Agent — draws the ethical signal and the
-risk signal together and submits a verdict proposal on the outcome of a
-dilemma: the cells of the 736-point map it found touched, the score it read in
-each, and its own conclusion. The weights belong to the map and not to the
-agent. The counts of the result travel in the session result rather than in
-this report, and the Harmony Agent is not given them: it reads the text of the
-dilemma and of the chosen options. `HarmonyAgent.sol` recomputes that
-verdict from the submitted cells by the map's own rule and stores both — the
-agent's conclusion and its own recomputation — so that any divergence stays
-visible. Since 29.11.2026 that recomputation is the path a session takes:
-`finalizeSession` in `BeTrueCoreCore.sol` hands it the reported cells and
-stores the verdicts it returns. The verdict a session carries is therefore the
-chain's, and the agent's conclusion is the record beside it. It is carried as
-`established 29.11.2026` in `docs/AUTHORITY_CHAIN.md`, §14. What the chain does
-not check is whether the cells are the right ones: naming them is the agent's
-act, and a steered agent can still move a result that way.
+One agent of the nine, the Harmony Agent, draws together what the six agents
+before it found, the way a conclusion closes a paper, and submits a verdict
+proposal on the outcome of a dilemma: the cells of the 736-point map found
+touched, the score read in each, and its own conclusion. The weights belong to
+the map and not to the agent. The counts of the result travel in the session
+result rather than in this report, and the Harmony Agent is not given them: it
+reads the text of the dilemma and of the chosen options. `HarmonyAgent.sol`
+recomputes that verdict from the submitted cells by the map's own rule and
+stores both — the agent's conclusion and its own recomputation — so that any
+divergence stays visible. Since 29.11.2026 that recomputation is the path a
+session takes: `finalizeSession` in `BeTrueCoreCore.sol` hands it the reported
+cells and stores the verdicts it returns. The verdict a session carries is
+therefore the chain's, and the agent's conclusion is the record beside it. It
+is carried as `established 29.11.2026` in `docs/AUTHORITY_CHAIN.md`, §14. What
+the chain does not check is whether the cells are the right ones: naming them
+is the agent's act, and a steered agent can still move a result that way.
 A verdict is issued for each side of a dilemma separately, and silence receives
 none. An agent cannot alter a record, a verdict or a participant's weight, and
 it can still be wrong about what it reports. Read-only closes the write path.
@@ -105,6 +110,10 @@ no verdict, and no participant's weight. What the architecture does not close is
 the content of the report — and that report is an input to the traffic light and
 to the community reading the Panorama.
 
+One text stays outside this surface: the draft a participant has not sent yet.
+The Formatter alone reads it, on the participant's own device, and the draft
+does not leave the device. See the nine-agent grid below.
+
 The full position — what is proven, what is assumed, and what is left outside
 the guarantee — is in docs/AUTHORITY_CHAIN.md, §13. This specification does not
 restate it and does not narrow it.
@@ -113,19 +122,91 @@ restate it and does not narrow it.
 
 ## The Nine-Agent Grid → Managed Agent Instances
 
-L5 deploys nine agents of three types, each type operating as a distributed triad:
+L5 deploys nine agents of three types, three of each. The types follow the
+constitutional formula: the mirror reflects, the notary bears witness, the
+matrix measures.
 
 ```
-Analyst    × 3  — Vectorization, Filtration, and the Indicator agent, which
-                  checks conformance to international ethical standards
-Strategist × 3  — Ethical signal, risk signal, and the Harmony Agent's
-                  verdict proposal
-Sentinel   × 3  — Security, Coherence, and a third function this
-                  specification does not yet name
+Analyst    × 3  — the Notary: Formatter, Analyser, Indicator
+Strategist × 3  — the Mirror: Ethical, Risk, Harmony
+Sentinel   × 3  — the Matrix: Guard, Observer, Assistant
 ```
 
-In Claude Managed Agents, each of the nine agents is a **persistent agent
-definition** created via `POST /v1/agents`. Each definition contains:
+Analyst is the name of a type. Analyser is the name of one agent of that type.
+
+| Agent | When | What it does |
+|---|---|---|
+| Formatter | before a prompt is sent | offers a participant a few clearer wordings of their own draft |
+| Analyser | after the tally, before the verdict | reads the text of a dilemma and marks hidden manipulation in it |
+| Indicator | after the tally, before the verdict | reads the text of a dilemma and marks where it departs from international ethical standards |
+| Ethical | after the tally, before the verdict | reads the ethical side of each option that someone chose |
+| Risk | after the tally, before the verdict | reads the risk in each option that someone chose |
+| Observer | after the tally, before the verdict | says whether the map has changed, and compares the dilemma with similar past ones |
+| Guard | after the five above, before the verdict | checks their findings against the map |
+| Harmony | after the Guard | draws the findings together and proposes the verdict |
+| Assistant | after the verdict | lays out the community's past results as they are |
+
+**The Notary.** The Analysts mark and never block. No dilemma is held back
+because of what they found: the agenda belongs to the community.
+
+The Formatter is there because not everyone who has something to say writes
+easily. The participant writes in their own way, and the Formatter offers two or
+three wordings of the same thought. The participant's own text stands first and
+can be sent as it is. The wordings change the form and not the meaning, and the
+choice is the participant's. That help was used is recorded nowhere and has no
+bearing on weight. The Formatter runs on the participant's device. A draft shows
+what a person thinks and that they are taking part, and neither may leave the
+device before the person sends it. The application that would carry this agent
+does not exist yet, so this is a requirement on it and not a description of it.
+
+**The Mirror.** The Strategists give each side of a result its colour, and the
+Harmony Agent alone enters it. It draws together what the six agents before it
+established and does not judge the dilemma anew. The Indicator and the Harmony
+Agent are told apart by what they read for: the Indicator reads the dilemma, and
+the Harmony Agent colours the outcome.
+
+**The Matrix.** The Sentinels check the measuring and not the people.
+
+- The *Guard* compares each finding with the map: whether the cell exists,
+  whether it lies in the band of the agent that named it, whether the priority
+  was taken as the map gives it. What does not match is marked. The session goes
+  on. The Harmony Agent leaves the marked finding out of its conclusion, and if
+  nothing is left for a side, that side is `undetermined` and never green. The
+  Guard does not say whether a cell was the right one to name. The cells it
+  names itself are checked by no other agent, only bounded by the chain. The map it compares with is the one in its own
+  definition, while the chain applies the one loaded on chain. If the two have
+  parted, the first step of the Observer is what shows it.
+- The *Observer* asks what has changed since last time, in two steps that do not
+  weigh the same. First, whether the map was loaded again: that is exact, and a
+  stranger can repeat it from the archive, though the event does not say which
+  cells were rewritten. Second, whether a similar past dilemma of this community
+  got a distant score in the same cell. Which dilemmas are similar is the
+  agent's own reading, so the second step is testimony. A mark never pulls
+  today's colour towards an earlier one: a community may change.
+- The *Assistant* lays out the row of past results, every session in order, with
+  the texts, the colours and the marks of the Guard and the Observer. It does not
+  explain a colour, advise, compare or choose what to show. An explanation is
+  already a reading, and the reading belongs to the community. The row is the
+  same for everyone, so opening it sends no request that would name a person.
+  Each line carries its session number, so that it can be held against the
+  archive.
+
+No agent of the nine looks for contradictions in the choices of one participant.
+That is the rational filter, a rule of the VWU formula, and an agent sees no
+single person. Nor does any of them search for extra entries: see
+`docs/AUTHORITY_CHAIN.md`, §8.
+
+**What these functions rest on.** The findings of the six and the marks travel
+to the Harmony Agent through the relay and are not written on chain. A stranger
+can repeat the check of a cell against the map only for the cells that reached
+the chain, and nothing on chain makes the Harmony Agent heed a mark. These are
+organisational guarantees. Three steps of reading also stand between the tally
+and the verdict: five agents, then the Guard, then the Harmony Agent. How long
+they take has not been measured.
+
+Eight of the nine run on a server. In Claude Managed Agents they run from
+**persistent agent definitions** created via `POST /v1/agents`, one per type.
+Each definition contains:
 
 - A type-specific **system prompt** encoding that agent's canonical TDSH
   intersections from the 736-point ethical priority map (23 Asilomar × 32 TDSH)
@@ -137,7 +218,7 @@ definition** created via `POST /v1/agents`. Each definition contains:
 ```python
 # Example: one Analyst agent definition (simplified)
 agent = client.beta.agents.create(
-    name="btc-analyst-1",
+    name="btc-analyst",
     model="claude-sonnet-5-5",
     system=ANALYST_SYSTEM_PROMPT,   # encodes A06×T02, A12×T04, A10×T08
     mcp_servers=[
@@ -165,21 +246,20 @@ the Analyst, T09–T16 to the Strategist, T17–T32 to the Sentinel. All nine ce
 above are CRITICAL in the map, and all nine agree with `_populateTestMatrix`
 in `test/BeTrueCore.t.sol`, which populates the same nine.
 
-Harmony computation is the work of one agent, not of a triad. Of the three
-Strategists, one reads ethical signal, one reads risk, and the third — the
-Harmony Agent — draws those two together and proposes the verdict on the
-outcome of a dilemma (see HarmonyAgent Orchestration Model below).
-Conformance to international ethical standards is checked by the Indicator
-agent of the Analyst triad. How material is divided between those two agents is
-an open point of this specification, and it is marked as open here rather than
-settled in passing.
+The bands are also how the reading is divided. The Analyser and the Indicator
+name cells in T01–T08, the Ethical and the Risk agents in T09–T16, the Guard and
+the Observer in T17–T32, beside their checks. The Harmony Agent reads the whole
+map, because it draws the findings together. The Formatter and the Assistant
+name no cells.
 
-The nine sessions are isolated from one another, and that isolation bounds a
-fault in any one session. It does not bound an injection, because all nine read
-the same session data: text that steers one agent reaches the other eight in the
-same form. The triad structure gives redundancy against a session failing or
-drifting. It gives none against a payload in the shared input, and this document
-does not present it as a defence against one.
+The eight sessions are isolated from one another, and nothing passes between
+them except reports in the fixed form given below. That isolation bounds a fault
+in any one session. It does not bound an injection, because the agents that read
+a dilemma read the same text: what steers one reaches the others in the same
+form, and a steered finding is passed on to the Guard and the Harmony Agent. The
+triad structure gives redundancy against a session failing or drifting. It gives
+none against a payload in the shared input, and this document does not present
+it as a defence against one.
 
 ---
 
@@ -205,7 +285,7 @@ intersections as an Outcomes definition:
 ANALYST_RUBRIC = """
 Evaluate your observation report against these criteria:
 1. A06×T02 (Safety × Factual Purity):
-   All inputs are cryptographically verified ZK-SNARK outputs.
+   The text read is the one whose fingerprint the session opened with.
    No backend assertions. No unverifiable data sources.
    Nothing enters the report that an L4 record cannot account for.
 2. A12×T04 (Personal Privacy × Critical Distance):
@@ -232,16 +312,19 @@ carries text copied from a participant prompt, the grader reads that text too.
 A grader catches an agent that drifted from the rubric. It is not a control
 against an input that steered both.
 
-The control that does not depend on a model is structural: the signal returned
-to the contract is validated against a fixed JSON schema in ordinary code before
-it is submitted on-chain — the five fields given below, `signal` restricted to
-`green`, `yellow`, `red` or `undetermined`, `metric` to a number, and free text
-accepted in no field. `undetermined` is a value in its own right and not an
-error state: it says that no measurement was made, and nothing stands in for it.
-Green is a finding, never a default, and the schema admits no signal that lets
-an absent measurement read as a green one. A schema-valid signal can still be a
-wrong signal. What the check guarantees is that nothing but a signal crosses the
-boundary into L4.
+The control that does not depend on a model is structural: every report is
+validated against a fixed JSON schema in ordinary code before it goes any
+further, whether to another agent or on chain. The schema holds the five fields
+given below, with `signal` restricted to `green`, `yellow`, `red` or
+`undetermined` and `metric` to a number. An agent that names cells adds a list
+of them, each with its dilemma, its option and a score from 0 to 100. The Guard
+and the Observer add marks taken from a fixed list. Free text is accepted in no
+field. `undetermined` is a value in its own right and not an error state: it
+says that no measurement was made, and nothing stands in for it. Green is a
+finding, never a default, and the schema admits no signal that lets an absent
+measurement read as a green one. A schema-valid signal can still be a wrong
+signal. What the check guarantees is that nothing but a report in this form is
+passed on.
 
 **Architectural constraint:** A01 (Research Goal) is a frozen constant of the
 protocol. It is not passed to L5 agents at runtime and is not part of any
@@ -261,36 +344,42 @@ that reasons about subtask decomposition. In BeTrueCore, the orchestrator is
 ```
 HarmonyAgent.sol  (orchestrator — smart contract, NOT an LLM)
     │
-    ├── Analyst-1 session    (Claude Managed Agent — read-only)
-    ├── Analyst-2 session    (Claude Managed Agent — read-only)
-    ├── Analyst-3 session    (Claude Managed Agent — read-only)
-    ├── Strategist-1 session (Claude Managed Agent — read-only)
-    ├── Strategist-2 session (Claude Managed Agent — read-only)
-    ├── Strategist-3 session (Claude Managed Agent — read-only)
-    ├── Sentinel-1 session   (Claude Managed Agent — read-only)
-    ├── Sentinel-2 session   (Claude Managed Agent — read-only)
-    └── Sentinel-3 session   (Claude Managed Agent — read-only)
+    │   after the tally, before the verdict
+    ├── Analyser session   (Analyst — read-only)
+    ├── Indicator session  (Analyst — read-only)
+    ├── Ethical session    (Strategist — read-only)
+    ├── Risk session       (Strategist — read-only)
+    ├── Observer session   (Sentinel — read-only)
+    ├── Guard session      (Sentinel — read-only, checks the five above)
+    ├── Harmony session    (Strategist — read-only, draws the six together)
+    │
+    │   after the verdict
+    └── Assistant session  (Sentinel — read-only)
+
+Formatter  (Analyst — on the participant's device, no session here)
 ```
 
 Two names have to be kept apart here. `HarmonyAgent.sol` is the orchestrating
-contract. The Harmony Agent is one of the nine L5 agents, the third Strategist.
-They are not the same thing, and the contract is not a machine copy of the
-agent: the agent proposes, the contract recomputes. Where this document says
-"the contract", the orchestrator is meant; where it says "the Harmony Agent",
-the L5 agent is meant.
+contract. The Harmony Agent is one of the nine L5 agents, a Strategist. They
+are not the same thing, and the contract is not a machine copy of the agent:
+the agent proposes, the contract recomputes. Where this document says "the
+contract", the orchestrator is meant; where it says "the Harmony Agent", the L5
+agent is meant.
 
 This matters for the authority chain. The orchestration logic is on-chain,
-verifiable, and cannot be modified by any agent. The nine Managed Agent
-sessions receive task parameters from the contract and return structured JSON
-signals. The Harmony Agent returns more than a signal: for the outcome of each
-dilemma it submits the cells of the 736-point map it found touched, the score
-it read in each, and its own conclusion — one conclusion per
-side of the dilemma, and none for silence. `HarmonyAgent.sol` does not enter
-that conclusion as the verdict. It recomputes the verdict itself from the
-submitted cells, by the map's own rule, and writes both to L4 side by side: the
-agent's conclusion and the chain's recomputation. A divergence between the two
-is left visible to a reader instead of being resolved silently in favour of
-either. No agent controls the flow — the flow is mathematics.
+verifiable, and cannot be modified by any agent. The eight Managed Agent
+sessions take their parameters from the contract's events and return structured
+JSON reports. One report reaches the chain, the Harmony Agent's. The others go
+to it through the relay, and the contract neither receives nor aggregates them.
+For the outcome of each dilemma the Harmony Agent submits the cells of the
+736-point map found touched, the score read in each, and its own conclusion —
+one conclusion per side of the dilemma, and none for silence.
+`HarmonyAgent.sol` does not enter that conclusion as the verdict. It recomputes
+the verdict itself from the submitted cells, by the map's own rule, and writes
+both to L4 side by side: the agent's conclusion and the chain's recomputation.
+A divergence between the two is left visible to a reader instead of being
+resolved silently in favour of either. No agent controls the flow — the flow is
+mathematics.
 
 **What the flow leaves open.** Since 29.11.2026 `finalizeSession` in
 `BeTrueCoreCore.sol` hands the reported cells to `computeFinalVerdict` and
@@ -302,9 +391,9 @@ map's rule to the cells it was given and never checks that those are the right
 cells, so a steered agent can still move a result by naming different ones.
 
 The rule and the evidence have to be told apart here. The rule is fixed: the
-aggregation the contract performs is the same whatever the nine signals say, and
-no agent can change it. The evidence is not fixed: the signals are what the
-agents report, and an agent steered by its input reports a different signal.
+aggregation the contract performs is the same whatever the report says, and
+no agent can change it. The evidence is not fixed: the cells and scores are what
+the agents report, and an agent steered by its input reports different ones.
 Fixed arithmetic over altered evidence gives an altered result, and calling the
 flow mathematics does not make its inputs true.
 
@@ -362,7 +451,8 @@ This is the Trial 3 path for BeTrueCore:
 | Trial 3 | Community-owned sandbox fleet | Contract-driven; the one human action left is `user.interrupt`, available to whoever holds the API credentials |
 
 In Trial 3, the sandbox fleet is owned and operated by the BeTrueCore community,
-and the nine agents execute their tool calls on community infrastructure. The
+and the eight agents that run on a server execute their tool calls on community
+infrastructure. The
 dependency is narrowed, not removed, and this document says so plainly: the model
 itself still runs on Anthropic's side, and every tool input and output still
 passes through Anthropic's control plane, because the model has to read each
@@ -423,6 +513,21 @@ bypassed the `tools` configuration would face a second read-only boundary at the
 gateway. Neither boundary constrains what the agent writes in its report, since
 the report is not a tool call.
 
+**What the gateway answers from.** The gateway assembles every answer from
+events, and never returns the arguments of a call. The reason is
+`applySessionParticipation`: its arguments set one commitment beside one signed
+number per person, and they stay in the chain's history. An agent that could
+read them would see individuals and not aggregates. Events alone are not enough
+of a rule, because some events name a label too. The gateway therefore answers
+from the events of `BeTrueCoreCore`, `HarmonyAgent`, `EthicalMatrix` and
+`VWUEngine`, which carry no participant's label, and leaves out the entry and
+ballot events of the poll, the entry event of the nullifier registry and the
+leaves of the composition tree. It does not name the transaction an event came
+in or the address that sent it. `read_proof_record` is bound by the same rule:
+a proof one participant handed in is an argument of a call and is not returned.
+The chain cannot check any of this. It is an organisational guarantee, kept by
+whoever runs the gateway.
+
 What `read_session_data` returns to the Harmony Agent leaves out the counts of
 the result and the sums of weight: how many chose Option A, chose Option B or
 stayed silent, and how much weight stands behind each. They have no bearing on
@@ -468,9 +573,10 @@ the next day's agenda may be formed around something else entirely.
 
 ## Implementation Sketch
 
-Minimal production-ready L5 session for one Analyst agent:
+A minimal sketch of the relay's side, with the Analyst prompt written out:
 
 ```python
+import json
 import os
 from anthropic import Anthropic
 
@@ -485,9 +591,11 @@ Constitutional constraint: A01 (Research Goal) is not a variable you can access
 or influence. Your role is observation only.
 
 Canonical intersections: A06×T02, A12×T04, A10×T08.
-Output format: JSON signal only.
+Output format: JSON only, with no free text in any field.
 Structure: {"signal": "green|yellow|red|undetermined", "metric": <number>,
-            "layer": "L5-Analyst", "agent_id": "<id>", "session_ref": "<ref>"}
+            "layer": "L5-Analyst", "agent_id": "<id>", "session_ref": "<ref>",
+            "cells": [{"dilemma": 0, "option": "A", "asilomar": 6, "tdsh": 2,
+                       "score": <0-100>}]}
 Report "undetermined" when no measurement was made. Never report green in its
 place: green is a finding, not a default.
 """
@@ -513,21 +621,40 @@ RUBRICS = {
 }
 L5_ENVIRONMENT_ID = os.environ["BTC_L5_ENVIRONMENT_ID"]
 
+# The eight agents that run on a server, each with its type and its task. The
+# Formatter is absent on purpose: it runs on the participant's device, and a
+# draft nobody has sent never reaches this code.
+AGENTS = {
+    "analyser":  ("analyst",    "Mark hidden manipulation in the text."),
+    "indicator": ("analyst",    "Mark departures from ethical standards."),
+    "ethical":   ("strategist", "Read the ethical side of each option."),
+    "risk":      ("strategist", "Read the risk in each option."),
+    "observer":  ("sentinel",   "Say whether the map changed. Compare with "
+                                "similar past dilemmas of this community."),
+    "guard":     ("sentinel",   "Check the findings against the map."),
+    "harmony":   ("strategist", "Draw the findings together. Leave out what "
+                                "the Guard marked. Propose the verdict."),
+    "assistant": ("sentinel",   "Lay out all past results in order. "
+                                "Explain nothing."),
+}
+READERS = ("analyser", "indicator", "ethical", "risk", "observer")
+
 def start_agent_session(
-    agent_type: str, voting_session_id: str, agent_label: str
+    agent: str, voting_session_id: str, reports: list[dict] | None = None
 ) -> str:
     """Start one read-only observation session and return its session ID."""
+    agent_type, task = AGENTS[agent]
     session = client.beta.sessions.create(
         agent=AGENT_IDS[agent_type],
         environment_id=L5_ENVIRONMENT_ID,
-        title=f"L5 {agent_label} · voting session {voting_session_id}",
+        title=f"L5 {agent} · voting session {voting_session_id}",
         initial_events=[
             {
                 "type": "user.define_outcome",
                 "description": (
-                    f"Observe voting session {voting_session_id} and report "
-                    "participation pattern anomalies as traffic-light JSON. "
-                    "No prose."
+                    f"Voting session {voting_session_id}. {task} "
+                    f"Reports so far: {json.dumps(reports or [])}. "
+                    "Answer in the fixed JSON form. No prose."
                 ),
                 "rubric": {"type": "text", "content": RUBRICS[agent_type]},
                 "max_iterations": 3,
@@ -536,22 +663,19 @@ def start_agent_session(
     )
     return session.id
 
-def start_observation_round(voting_session_id: str) -> list[str]:
+def start_readers(voting_session_id: str) -> list[str]:
     """
-    Nine sessions per voting round — each isolated, each read-only, three per
-    type. The type decides the agent definition and the rubric, not the label:
-    a session started under the Analyst definition is an Analyst session
-    whatever it is called.
+    The first of three steps before the verdict: five sessions, each isolated,
+    each read-only. The relay then starts "guard" with their reports, and
+    "harmony" with those reports and the Guard's. After finalizeSession it
+    starts "assistant" with the marks.
     HarmonyAgent.sol cannot call the API itself: a contract makes no outbound
     requests. A relay watches the contract's events, holds the API credentials,
-    starts these sessions, and submits the aggregated signals back on-chain.
-    That relay is an external dependency of L5, not a protocol guarantee.
+    starts these sessions, checks every report against the schema, and hands
+    the Harmony Agent's report to the coordinator, who finalizes with it. That
+    relay is an external dependency of L5, not a protocol guarantee.
     """
-    return [
-        start_agent_session(agent_type, voting_session_id, f"{agent_type}-{i}")
-        for agent_type in ("analyst", "strategist", "sentinel")
-        for i in range(1, 4)
-    ]
+    return [start_agent_session(agent, voting_session_id) for agent in READERS]
 
 def collect_signals(session_ids: list[str]) -> list[dict]:
     """
@@ -571,18 +695,18 @@ def collect_signals(session_ids: list[str]) -> list[dict]:
 ## Cost Model
 
 For reference during Trial 1 budgeting. A round here is one voting session of
-the protocol — three dilemmas, from `openSession` to `finalizeSession` — with the
-nine agent sessions above running inside it, one per agent. The code calls the
-same thing `voting_session_id`.
+the protocol — three dilemmas, from `openSession` to `finalizeSession` — with
+the eight agent sessions above, one per agent that runs on a server. The code
+calls the same thing `voting_session_id`.
 
 | Item | Cost |
 |---|---|
 | Session runtime | $0.08 per session-hour, assumed; see the note below |
 | Idle, rescheduling, terminated | $0.00 — none of it counts toward runtime |
 | claude-sonnet-5-5 tokens | $2 / $10 per MTok, checked 25 October 2026 |
-| 9 sessions × 30 min, assumed | ~$0.36 runtime (4.5 session-hours × $0.08) |
+| 8 sessions × 30 min, assumed | ~$0.32 runtime (4 session-hours × $0.08) |
 | Token cost per round, estimated | ~$0.10–0.20 |
-| **Total per round, estimated** | **~$0.50–0.60** |
+| **Total per round, estimated** | **~$0.42–0.52** |
 
 **What these figures assume.** The session-hour rate is the weakest line in the
 table and is marked as such: Anthropic's published Managed Agents documentation
@@ -600,14 +724,15 @@ measurements from the first pilot, and until then they are presented as what
 they are: tens of cents per round, under assumptions written down here so that
 a reader can check them rather than infer them.
 
-**How cost scales.** Runtime is linear in the number of agent sessions — nine —
-and not in the number of participants: nine sessions are nine sessions whether
-a hundred people took part or ten thousand. Tokens are not. The agents read what
-participants wrote, so the text they read grows with the community, and the
-token line above grows with it. The claim that a session of ten thousand costs
-the same as a session of a hundred held only for runtime and was stated too
-widely; what holds is that the *number of sessions* does not grow with the
-community.
+**How cost scales.** Runtime is linear in the number of agent sessions, eight,
+and not in the number of participants: eight sessions are eight sessions
+whether a hundred people took part or ten thousand. Tokens are not. The agents
+read what participants wrote, so the text they read grows with the community,
+and the token line above grows with it. The Observer and the Assistant read
+past sessions, so their share grows with the community's history as well. The
+claim that a session of ten thousand costs the same as a session of a hundred
+held only for runtime and was stated too widely; what holds is that the *number
+of sessions* does not grow with the community.
 
 ---
 
@@ -619,7 +744,7 @@ A common question: why not just use Claude Projects with custom instructions?
 |---|---|---|
 | Read-only enforcement | Prompt-level (policy) | API-level (`tools` configuration + `permission_policy`) + smart contract |
 | Agent persistence | Session-local | Cross-session persistent agent definitions |
-| Multi-agent coordination | No | Nine parallel isolated sessions per voting round |
+| Multi-agent coordination | No | Eight isolated sessions per voting round, in a fixed order |
 | Versioning | None | Full version history, auditable |
 | Self-hosting | No | Trial 3: community infrastructure |
 | Orchestration | Human | `HarmonyAgent.sol` (smart contract) |
