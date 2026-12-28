@@ -39,9 +39,9 @@ contract EthicalMatrix {
     ///      agent does. They are removed rather than renumbered: there was no
     ///      correspondence to correct.
     enum AgentType {
-        ANALYST,        // verification · signal authenticity
-        STRATEGIST,     // values · ethics · coordination
-        SENTINEL        // security · long-term risk
+        ANALYST,        // the Notary · marks on the text of a dilemma
+        STRATEGIST,     // the Mirror · the colour of each side
+        SENTINEL        // the Matrix · a check of the measuring, not of people
     }
 
     /// @notice Traffic light verdict, plus the state of having no measurement
