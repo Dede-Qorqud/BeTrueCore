@@ -101,12 +101,14 @@ hash or a proof, but text — and the text is written by participants.
 
 | Data | Direction | Format | Guarantee |
 |------|-----------|--------|-----------|
-| Session records | L4 → L5 | archive read, aggregate | Read-only gateway; its schema contains no write endpoint. The three Strategists read after the tally and before finalization, because the Harmony Agent draws on the other two and `finalizeSession` takes its report. The Analysts and the Sentinels read a finalised session |
-| Proof records | L4 → L5 | archive read | Read-only gateway |
+| Session records | L4 → L5 | archive read, aggregate | Read-only gateway; its schema contains no write endpoint. Seven agents read after the tally and before finalization, because the Harmony Agent draws on the other six and `finalizeSession` takes its report. The Assistant reads finalised sessions. The Formatter reads nothing across this boundary: it works on the participant's device |
+| Proof records | L4 → L5 | archive read | Read-only gateway. A proof one participant handed in is an argument of a call and is not returned |
 | VWU snapshot | L4 → L5 | aggregate | No individual choice is reachable through this channel |
-| Texts of the session's three dilemmas | off-chain → L5 | text | None at the moment of reading. While a session runs the chain holds a commitment to each text; the text is published with the result, after the Harmony Agent has read it. A reader can then hold the report against the text that was in force, and nothing proves that this is the text the agent was given |
+| Texts of the session's three dilemmas | off-chain → L5 | text | None at the moment of reading. While a session runs the chain holds a commitment to each text; the text is published with the result, after the agents that read before the verdict have read it. A reader can then hold the report against the text that was in force, and nothing proves that this is the text the agents were given |
 
 **What does NOT cross:** individual choices, participant identities, the values the VWU calculation is composed of, and any write capability whatsoever. To the Harmony Agent two more things do not cross, the counts of the result and the sums of weight: how many chose Option A, chose Option B or stayed silent, and how much weight stands behind each. That is an organisational guarantee, kept by the coordinator and at the gateway, and the chain cannot check it.
+
+**What the gateway answers from:** events, never the arguments of a call. The arguments of `applySessionParticipation` set one commitment beside one signed number per person, so an agent that could read them would see individuals. Events that name a label are left out as well: those of an entry, of a ballot and of the leaves of the composition tree. This is an organisational guarantee, kept by whoever runs the gateway, and the chain cannot check it. The full rule is in `docs/L5_MANAGED_AGENTS.md`.
 
 **Guarantee:** an agent reads what the archive exposes and can change nothing. The orchestrating contract holds no write permission to L0–L4; the pre-built tool set is not declared on the agent, so no shell, file or network tool exists in its session; the gateway exposes read endpoints only.
 
@@ -118,14 +120,14 @@ The agent layer writes to no data structure, but it does produce an output and t
 
 | Data | Direction | Format | Guarantee |
 |------|-----------|--------|-----------|
-| Observation signal | L5 → L2 | JSON signal, one per agent session | Required: validated against a fixed schema in ordinary code before submission. The contract cannot verify that this was done |
+| Reports of the other agents | within L5 | JSON, one per agent session | Do not cross. They go to the Harmony Agent through the relay, validated against a fixed schema in ordinary code. No contract receives them, so the chain can show neither that they were made nor that they were heeded |
 | Cells the Harmony Agent found touched | L5 → L2 | uint8 per matrix cell | Determined by the agent off-chain, outside the chain's view. Coordinates bounded to the 23 × 32 matrix and scores to 0–100 by the receiving contract; refused entries are counted and published |
 | Counts of the result, per side of the dilemma | L2 only | uint256 pairs | Not a crossing from L5 since 29.11.2026: the counts reach the chain in the session result, from the coordinator, and the agent's report carries the cells, their scores and its conclusion. The agent neither supplies the counts nor is given them: they have no bearing on a colour and are shown on the Panorama |
 | The Harmony Agent's own conclusion | L5 → L2 | Verdict enum per side of the dilemma | Archived as submitted. It is not entered as the verdict: the chain recomputes and archives both |
 
 **What does NOT cross:** any instruction, any write, any influence on a participant's weight, any access to an individual choice.
 
-**Guarantee:** the contract aggregates the signals by a fixed rule no agent can change, and refuses malformed entries before aggregation rather than skipping them silently. For the verdict the rule is stricter than aggregation: `HarmonyAgent.computeFinalVerdict` recomputes it from the submitted cells by the map's own rule and archives its own result beside the agent's conclusion, so that the two can be read against each other.
+**Guarantee:** the contract aggregates the scores of the Harmony Agent's report by a fixed rule no agent can change, and refuses malformed entries before aggregation rather than skipping them silently. For the verdict the rule is stricter than aggregation: `HarmonyAgent.computeFinalVerdict` recomputes it from the submitted cells by the map's own rule and archives its own result beside the agent's conclusion, so that the two can be read against each other.
 
 **Wired since 29.11.2026, and what it leaves to the paragraph below.** `finalizeSession` in `BeTrueCoreCore.sol` hands the reported cells to that function and stores the verdicts it returns, so the verdict a session carries is the chain's, and a conclusion submitted beside the cells decides nothing. The function is `onlyCoordinator` and the core holds that role, so no binding verdict can be recorded by another route. It is recorded as `established 29.11.2026` in the requirements table of `docs/AUTHORITY_CHAIN.md`, §14. What it does not reach is the scope stated below: the rule is applied to the cells the agent named, and naming them is still the agent's act.
 
@@ -133,9 +135,9 @@ The agent layer writes to no data structure, but it does produce an output and t
 
 | Agent | Reads from | Writes to | Function |
 |-------|-----------|-----------|----------|
-| Analyst × 3 | L4 archive — commitments and proof records | NOTHING | Signal verification |
-| Strategist × 3 | L4 archive — session results and audit log | NOTHING | Ethical signal, risk signal, and the Harmony Agent's verdict proposal, made without the counts |
-| Sentinel × 3 | L4 archive — records of all layers as archived | NOTHING | Security monitoring |
+| Analyst × 3, the Notary | Analyser and Indicator: the texts of the session's dilemmas. Formatter: the participant's own draft, on their device | NOTHING | Help with wording before a prompt is sent; marks on manipulation and on ethical standards, blocking nothing |
+| Strategist × 3, the Mirror | The texts of the dilemmas and of the options someone chose. Harmony Agent: the findings of the other agents as well | NOTHING | Ethical reading, risk reading, and the Harmony Agent's verdict proposal, made without the counts |
+| Sentinel × 3, the Matrix | Guard: the findings and the map. Observer: the map's version and past sessions. Assistant: past results | NOTHING | A check of the measuring, not of people: findings against the map, change over time, and the community's history laid out without comment |
 
 **Constitutional principle:** AI agents have NO write access to any data structure. The principle holds for the register and not for the testimony: no mechanism lets an agent write the author's verdict, and none constrains what the agent says it saw.  
 **"AI is the notary. The human is the author."**

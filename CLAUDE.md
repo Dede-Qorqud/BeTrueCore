@@ -130,7 +130,22 @@ architectural, not a policy statement.
 **L5 reads L4 and nothing else.** One read-only gateway over the archive. No
 agent reaches another layer directly, and no agent holds a write path to any
 layer. Giving an agent a second source, or any write endpoint, is out of scope
-for a patch — it is a change of architecture.
+for a patch — it is a change of architecture. Two things stand beside this and
+do not widen it. The texts of the dilemmas reach the agents before the result is
+published, as `docs/MAPPING_MODEL.md` says. And the Formatter reads no layer at
+all: it works on the participant's device, on a draft that does not leave it.
+
+**The gateway answers from events, never from the arguments of a call.** The
+arguments of `applySessionParticipation` name one commitment and one number per
+person. Events that name a label are left out too. This is organisational, the
+chain cannot check it, and no text may present it as proven.
+
+**An agent shows, does not get in the way, and does not decide.** The Analysts
+are the Notary, the Strategists the Mirror, the Sentinels the Matrix. A mark
+stops nothing. No agent explains a colour or draws a conclusion for the
+community, and none reads the conduct of one participant: contradictory choices
+belong to the rational filter. The nine functions are in
+`docs/L5_MANAGED_AGENTS.md`.
 
 **No biometrics, anywhere.** Identity is proven by the national identifier
 through a commitment computed on the device. The word does not belong in this

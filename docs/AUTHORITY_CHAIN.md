@@ -274,10 +274,12 @@ They do not:
 - Store or release locked results (that is L3's function)
 
 They do:
-- Observe the quality of the decision process in real time
-- Report in a structured signal format, which the contract aggregates and the
-  community reads on the Panorama — there is no human review layer above the
-  participants, and the agenda, the choices and the reading of the result
+- Observe the quality of the decision process, seven of them after the tally and
+  before the verdict
+- Report in a structured form. One report reaches the chain, the Harmony
+  Agent's, which the contract recomputes and the community reads on the
+  Panorama — there is no human review layer above the participants, and the
+  agenda, the choices and the reading of the result
   belong to the community itself
 - Write nothing — ever
 
@@ -542,11 +544,11 @@ and the only channels it has are read-only gateways. It cannot alter a record,
 a verdict, a participant's weight, or the membership of a session. Injection
 does not become action here, because at this layer there is no action to take.
 
-**What it does change.** The content of the report. The nine agents return
-signals; the Harmony Agent reads the text of the dilemma and of the chosen
-options, selects the cells the dilemma touches and submits the scores with its
-own conclusion; `HarmonyAgent.sol` recomputes the verdict from those cells and
-scores and records both. A
+**What it does change.** The content of the report. Six agents hand their
+findings to the Harmony Agent; it reads the text of the dilemma and of the
+chosen options, draws the findings together, names the cells the dilemma touches
+and submits the scores with its own conclusion; `HarmonyAgent.sol` recomputes
+the verdict from those cells and scores and records both. A
 successful injection changes what an agent says it observed — the cells it
 names and the scores it reports — and the failure that follows is a false
 account of a true record, not a forged record. What the recomputation
@@ -564,9 +566,9 @@ every session. The requirements table in §14 records that as established
 29.11.2026.
 
 **Two things that are not defences, named so they are not mistaken for any.**
-The nine agents are isolated from one another, which bounds a fault in one
-session; it does not bound an injection, because all nine read the same session
-data and text that steers one reaches the other eight unchanged. And the grader
+The agents are isolated from one another, which bounds a fault in one session;
+it does not bound an injection, because those that read a dilemma read the same
+text, and what steers one reaches the others unchanged. And the grader
 that scores a report against the TDSH rubric is separated in context, not in
 trust: it is itself a model, and it reads the report the agent produced,
 including any text the agent carried over.
