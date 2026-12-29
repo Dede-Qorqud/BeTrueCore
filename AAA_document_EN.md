@@ -299,9 +299,10 @@ L2 (Optimism): raw data is translated into objective, immutable identifiers. The
 reads the deed (verified choice) and records it — without interpretation, without adding
 meaning.
 
-L5 (AI agents): nine agents in read-only mode observe, record, and measure. They never
-decide. «AI is the notary. The human is the author.» — constitutional principle in
-IBeTrueCore.sol.
+L5 (AI agents): nine agents in read-only mode observe and record. What they report is
+testimony, not measurement: the measuring is done by the map and by the chain that
+recomputes against it. They never decide. «AI is the notary. The human is the author.» —
+constitutional principle in IBeTrueCore.sol.
 
 The analogy distinguishes observation from governance as architecturally distinct functions.
 This cannot be articulated through technical terms with the same clarity.
