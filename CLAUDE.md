@@ -80,7 +80,7 @@ docs/             ARCHITECTURE_FOUNDATION, AUTHORITY_CHAIN, MAPPING_MODEL,
 
 ```bash
 forge test            # src/ + test/ — 256 tests, all passing
-forge build           # src/ only
+forge build           # src/ + test/, compiled but not run
 FOUNDRY_PROFILE=contracts forge build    # contracts/ — separate profile
 ```
 
