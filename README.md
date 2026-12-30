@@ -32,6 +32,8 @@ The protocol combines:
 
 <img src="docs/boundaries-panorama-736.png" width="650" alt="BeTrueCore — boundaries, result panorama and the 736 map"/>
 
+The second diagram was drawn on 3 November 2026 and has not been redrawn. One line in it, that the traffic-light verdict is entered by the Harmony Agent alone, describes the code as it stood before 29 November 2026. Since that date `finalizeSession` calls `HarmonyAgent.computeFinalVerdict` and stores what the chain returned, the agent's conclusion is recorded beside it in `AgentConclusionRecorded`, and the verdict fields are gone from `SessionResult`. See `docs/AUTHORITY_CHAIN.md` section 14, the row marked established 29.11.2026.
+
 ## The Verifiable Digital Islands Concept
 
 The concept of Verifiable Islands is embedded in BeTrueCore's architecture from the origin of the master document. The Ethereum Research discussion around agent trust networks (ERC-8004) confirmed its relevance: any on-chain reputation is merely a flat projection of real trust activity — not trust itself. Attempting to make all off-chain interaction fully visible on-chain produces enormous informational noise and vulnerability to manipulation by AGI agents.
